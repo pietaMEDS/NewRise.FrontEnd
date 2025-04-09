@@ -1,186 +1,287 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
-import { useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useContextAditionsActionsStore } from './stores/contextFunctions'
 import { useNotificationsStore } from '@/stores/pushNotifications.js'
-import * as bootstrap from 'bootstrap'
 import { useDevStore } from '@/stores/dev.js'
 import Pusher from 'pusher-js'
 import { ClientJS } from 'clientjs'
+import { useRoute } from 'vue-router'
+import router from './router'
+import FingerprintJS from '@fingerprintjs/fingerprintjs'
 
+const isNoMoreTrust = ref(false)
+const userData = ref(null)
 const notifications = ref([])
+const isDialogOpen = ref(false);
+const trustedUserData = ref(null)
 const client = new ClientJS()
+const fpPromise = FingerprintJS.load()
 const authStore = useAuthStore()
 const contextActionsStore = useContextAditionsActionsStore()
 const notificationsStore = useNotificationsStore()
-const rulesURL = '/forum/chat/7'
 const contextmenu = ref(false)
 const socket = ref(null)
 const channel = ref(null)
+const userDropItems = ref([])
 let connectNotifySocket = null
+let startTime = Date.now();
 const contextMenuFunctional = [
-  {
-    name: 'Action1',
-    action: async function () {
-      console.log('action1')
-    },
-  },
-  {
-    name: 'Action2',
-    action: async function () {
-      console.log('action2')
-    },
-  },
+  // {
+  //   name: 'Action1',
+  //   action: async function () {
+  //     console.log('action1')
+  //   },
+  // },
+  // {
+  //   name: 'Action2',
+  //   action: async function () {
+  //     console.log('action2')
+  //   },
+  // },
 ]
 const contextMenuPosition = ref({ x: 0, y: 0 })
 
+watch(trustedUserData, (newValue) => {
+  if (!isNoMoreTrust.value) {
+    isDialogOpen.value = !!newValue;
+  }
+}, { immediate: true });
+
+async function statInformationSent(path_to, path_from) {
+  try {
+      const fp = await fpPromise
+      const visitor_Data = await fp.get()
+    let response = await fetch(`${useDevStore().host}/access`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        fingerprint_m: String(client.getFingerprint()),
+        fingerprint_c: String(client.getCustomFingerprint()),
+        useragent: client.getUserAgent(),
+        path_to: path_to.fullPath,
+        path_from: path_from.fullPath,
+        primary_account: authStore.isAuthenticated() ? authStore.user_id : null,
+        visitor_id: visitor_Data.visitorId,
+        visitor_score: visitor_Data.confidence.score,
+        route: window.location.pathname,
+      }),
+    })
+
+    let data = await response.json()
+
+    console.log(data)
+
+    if (data.status == 'ask_verify'){
+      useAuthStore().setVerifyID(data.user_id)
+    }
+    else if (data.status == 'trusted_user') {
+      trustedUserData.value = data.data
+    }
+  } catch (e) {
+    console.log(e)
+  }
+}
+
+router.afterEach((to, from) => {
+  statInformationSent(to, from)
+})
+
 authStore.getTokenFromSession()
 
-document.addEventListener(
-  'contextmenu',
-  function (e) {
-    e.preventDefault()
-    const rect = document.body.getBoundingClientRect()
-    const x = Math.max(rect.left, Math.min(e.clientX, rect.right / 1.1))
-    const y = Math.min(e.clientY - rect.top, rect.bottom / 1.5 - rect.top)
-    contextMenuPosition.value = { x, y }
-    contextmenu.value = true
-    console.log('context menu')
-  },
-  false,
-)
-
+// document.addEventListener(
+//   'contextmenu',
+//   function (e) {
+//     e.preventDefault()
+//     const rect = document.body.getBoundingClientRect()
+//     const x = Math.max(rect.left, Math.min(e.clientX, rect.right / 1.1))
+//     const y = Math.min(e.clientY - rect.top, rect.bottom / 1.5 - rect.top)
+//     contextMenuPosition.value = { x, y }
+//     contextmenu.value = true
+//   },
+//   false,
+// )
+/************************
+ * Открыть по готовности *
+ ************************/
 const closeContextMenu = () => {
   contextmenu.value = false
   contextActionsStore.clearDoubleAction()
 }
 
+const getUserInfo = async () => {
+  const response = await fetch(`${useDevStore().host}/users/${useAuthStore().user_id}`, {
+    headers: {
+      Authorization: `Bearer ${authStore.token}`,
+    },
+  })
+  const data = await response.json()
+  userData.value = data.data
+}
+
+userDropItems.value = [
+  {title: 'Profile'},
+  {title: 'Joy?'},
+  {title: 'Settings'},
+]
+
 onMounted(() => {
   document.addEventListener('click', closeContextMenu)
+  if (!useDevStore().viewVersion){
+    useDevStore().getVersionInfo()
+  }
+  if (useAuthStore().isAuthenticated()){
+    useAuthStore().setIsAdmin()
+    getUserInfo()
+  }
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', closeContextMenu)
 })
 
-console.log(`FingerPrint: ${client.getFingerprint()}`)
-console.log(`Custom FingerPrint: ${client.getCustomFingerprint()}`)
-console.log(`Browser Data: ${client.getBrowserData().ua}`)
-console.log(client.getBrowserData())
+authStore.setFingerprints({ main: client.getFingerprint(), custom: client.getCustomFingerprint() })
 
-if (authStore.isAuthenticated()) {
-  connectNotifySocket = () => {
-    socket.value = new Pusher('c99fad2f51f6408f6964', {
-      cluster: 'eu',
-      encrypted: true,
-    })
+socket.value = new Pusher('c99fad2f51f6408f6964', {
+  cluster: 'eu',
+  encrypted: true,
+})
 
-    // Create channel for this forum
-    channel.value = socket.value.subscribe(`user-Notifier-${authStore.user_id}`)
+channel.value = socket.value.subscribe(`user-Notifier-${authStore.fingerprint}`)
 
-    // Bind to new post events
-    channel.value.bind('notify', (data) => {
-      notificationsStore.addNotification({ type: data.type, message: data.message })
-    })
+channel.value.bind('notify', (data) => {
+  notificationsStore.addNotification({ type: data.type, message: data.message })
+})
 
-    // Handle connection states
-    socket.value.connection.bind('connected', () => {
-      console.log(`Notifier connected to user ${authStore.user_id}`)
-    })
+socket.value.connection.bind('connected', () => {
+  console.log(`Notifier connected`)
+})
 
-    socket.value.connection.bind('disconnected', () => {
-      console.log(`Notifier disconnected from user ${authStore.user_id}`)
-    })
+socket.value.connection.bind('disconnected', () => {
+  console.log(`Notifier disconnected`)
+})
 
-    socket.value.connection.bind('error', (error) => {
-      console.error('Pusher connection error:', error)
-    })
-  }
+socket.value.connection.bind('error', (error) => {
+  console.error('Notifier connection error:', error)
+})
 
-  connectNotifySocket()
-} else if (socket.value) {
-  socket.value.unsubscribe('my-channel')
-}
+window.addEventListener('offline', () =>
+  useNotificationsStore().addNotification({
+    type: 'Error',
+    message: 'No internet connection. Please check your connection and try again.',
+  }),
+)
 </script>
 
 <template>
+  <v-app>
   <head>
     meta
   </head>
-  <div id="wip">WIP | Version: {{ useDevStore().Version }}</div>
-  <header>
-    <nav class="navbar bg-primary navbar-expand-lg" data-bs-theme="dark">
-      <div class="container-fluid">
-        <RouterLink class="navbar-brand" to="/">
-          <img
-            src="@/assets/logo.png"
-            alt="Logo"
-            width="40"
-            height="40"
-            class="d-inline-block align-text-top"
-          />
-          <p>New Rise</p>
-        </RouterLink>
-        <button
-          class="navbar-toggler"
-          type="button"
-          data-bs-toggle="collapse"
-          data-bs-target="#navbarSupportedContent"
-          aria-controls="navbarSupportedContent"
-          aria-expanded="false"
-          aria-label="Toggle navigation"
-        >
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navbarSupportedContent">
-          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-            <li class="nav-item">
-              <RouterLink class="nav-link" to="/" active-class="active">Главная</RouterLink>
-            </li>
-            <li class="nav-item dropdown">
-              <RouterLink
-                id="forumsdropdownmenu"
-                class="nav-link dropdown-toggle"
-                to="/forum"
-                role="button"
-                data-bs-toggle="dropdown"
-                aria-expanded="false"
-              >
-                Форум
-              </RouterLink>
-              <ul class="dropdown-menu" aria-labelledby="forumsdropdownmenu">
-                <li>
-                  <RouterLink class="dropdown-item" to="/forum">Главная</RouterLink>
-                </li>
-                <li>
-                  <RouterLink class="dropdown-item" to="/forum/chat/3">Устав</RouterLink>
-                </li>
-                <li>
-                  <RouterLink class="dropdown-item" to="/forum/chat/5">Предложения</RouterLink>
-                </li>
-                <li><hr class="dropdown-divider" /></li>
-                <li>
-                  <RouterLink class="dropdown-item" :to="rulesURL">Правила</RouterLink>
-                </li>
-              </ul>
-            </li>
-          </ul>
-          <div class="d-flex gap-2">
-            <template v-if="!authStore.isAuthenticated()">
-              <RouterLink to="/registration" class="btn btn-outline-light">Регистрация</RouterLink>
-              <RouterLink to="/login" class="btn btn-outline-light">Войти</RouterLink>
-            </template>
-            <template v-else>
-              <RouterLink to="/profile" class="btn btn-outline-light">Профиль</RouterLink>
-              <button @click="authStore.clearToken" class="btn btn-outline-light">Выйти</button>
-            </template>
-          </div>
+  <div id="wip">WIP | Version: {{ useDevStore().viewVersion }}</div>
+
+    <v-app-bar elevation="4" color="#1e1e1e" density="comfortable">
+      <v-container class="d-flex align-center justify-space-between">
+        <div class="d-flex align-center">
+          <v-img :width="40" aspect-ratio="1/1" cover src="/logo.png" class="mr-2"></v-img>
+          <span class="text-h6 font-weight-bold">NewRise</span>
         </div>
+
+        <v-btn text :to="{ name: 'home' }" class="text-white">Главная</v-btn>
+        <v-btn text :to="{ name: 'forumthemes' }" class="text-white">Форумы</v-btn>
+
+        <v-spacer></v-spacer>
+
+        <div v-if="authStore.isAuthenticated()" class="d-flex align-center">
+          <v-menu activator="parent">
+            <v-list>
+              <v-list-item
+                v-for="(item, index) in userDropItems"
+                :key="index"
+                :value="index"
+              >
+                <v-list-item-title>{{ item.title }}</v-list-item-title>
+              </v-list-item>
+            </v-list>
+          </v-menu>
+          <span class="mr-2">{{ userData?.name || 'Гость' }}</span>
+          <v-avatar size="40">
+            <v-img
+              class="mx-auto"
+              height="300"
+              max-width="500"
+              :src="userData?.avatar?.path ?? '/src/assets/users/default.png'"
+            >
+              <template v-slot:placeholder>
+                <div class="d-flex align-center justify-center fill-height">
+                  <v-progress-circular
+                    color="grey-lighten-4"
+                    indeterminate
+                  ></v-progress-circular>
+                </div>
+              </template>
+              <template v-slot:error>
+                <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+              </template>
+            </v-img>
+          </v-avatar>
+          <v-icon icon="mdi-menu-down"></v-icon>
+        </div>
+        <RouterLink v-else :to="{ name: 'login' }">
+          <v-btn variant="outlined" color="white">Войти</v-btn>
+        </RouterLink>
+      </v-container>
+    </v-app-bar>
+
+    <v-dialog v-model="isDialogOpen" max-width="500">
+      <v-card
+        append-icon="mdi-arrow-right"
+        class="mx-auto login-variant"
+        max-width="440"
+        subtitle="Возможно это вы?"
+        :title="`Войти как ${trustedUserData.name}?`"
+      >
+        <template v-slot:prepend>
+          <v-avatar size="50">
+            <v-img
+              class="mx-auto"
+              height="300"
+              max-width="500"
+              :src="trustedUserData.avatar?.path ?? '/src/assets/users/default.png'"
+            >
+              <template v-slot:placeholder>
+                <div class="d-flex align-center justify-center fill-height">
+                  <v-progress-circular
+                    color="grey-lighten-4"
+                    indeterminate
+                  ></v-progress-circular>
+                </div>
+              </template>
+              <template v-slot:error>
+                <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+              </template>
+            </v-img>
+          </v-avatar>
+        </template>
+      </v-card>
+      <hr>
+      <div class="d-flex align-center justify-space-between">
+      <v-btn
+      color="error"
+      @click="isNoMoreTrust = true; isDialogOpen = false">
+        Больше не предлагать
+      </v-btn>
+        <v-btn
+          color="primary"
+        >
+          Войти
+        </v-btn>
       </div>
-    </nav>
-  </header>
+    </v-dialog>
 
   <div @contextmenu.prevent="contextmenu = true">
     <RouterView />
@@ -188,11 +289,14 @@ if (authStore.isAuthenticated()) {
 
   <div class="notify-windows">
     <template v-for="(item, index) in notificationsStore.Notifications" :key="index">
-      <div v-if="item" :class="'notify-window notify-' + item.type">
-        <h3>{{ item.type }}</h3>
-        <hr />
-        <span>{{ item.message }}</span>
-      </div>
+      <v-alert
+        v-if="item"
+        closable
+        :title="item.title || item.type"
+        :text="item.message"
+        :type="item.type.toLowerCase()"
+        variant="tonal"
+      ></v-alert>
     </template>
   </div>
 
@@ -233,41 +337,16 @@ if (authStore.isAuthenticated()) {
       </div>
     </ul>
   </div>
-
-  <footer class="footer mt-auto py-4 bg-primary text-light">
-    <div class="container">
-      <div class="row gy-4">
-        <div class="col-md-4">
-          <h5>О нас</h5>
-          <p>New Rise - ролевой сервер на базе игры Garry's Mod во вселенной Star Wars</p>
-        </div>
-        <div class="col-md-4">
-          <h5>Ссылки</h5>
-          <ul class="list-unstyled">
-            <li><RouterLink :to="rulesURL" class="text-light">Правила</RouterLink></li>
-            <li><RouterLink :to="{ name: 'report' }" class="text-light">Поддержка</RouterLink></li>
-            <li><RouterLink :to="{ name: `forumthemes` }" class="text-light">Форум</RouterLink></li>
-          </ul>
-        </div>
-        <div class="col-md-4">
-          <h5>Контакты</h5>
-          <ul class="list-unstyled">
-            <li><a href="#" class="text-light">Discord</a></li>
-          </ul>
-        </div>
-      </div>
-      <hr class="bg-light" />
-      <div class="text-center">
-        <span>&copy; 2024 New Rise. Все права защищены.</span>
-      </div>
-    </div>
-  </footer>
+  </v-app>
 </template>
 
 <style>
-<!--/* Base styles */-->
 body {
-  padding-bottom: 200px;
+  background-color: #121212;
+  color: #e0e0e0;
+}
+
+body {
   min-height: 100vh;
   position: relative;
   display: flex;
@@ -300,71 +379,42 @@ body {
   color: #e9ecef !important;
 }
 
-/* Footer styles */
-.footer {
-  top: auto;
-  bottom: 0;
-  height: 35vh;
-  position: absolute;
-  width: 100%;
-  margin-top: 200px;
-  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.1);
-}
-
-.footer h5 {
-  margin-bottom: 1rem;
-  font-weight: bold;
-}
-
-.footer ul li {
-  margin-bottom: 0.5rem;
-}
-
-.footer a {
-  text-decoration: none;
-  transition: opacity 0.3s ease;
-}
-
-.footer a:hover {
-  opacity: 0.8;
-}
-
-/* Context Menu Styles */
 .context-menu {
-  position: absolute; /* Position it absolutely */
-  background-color: white; /* Background color */
-  border: 1px solid #ccc; /* Border for the menu */
-  border-radius: 4px; /* Rounded corners */
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); /* Shadow for depth */
-  z-index: 1000; /* Ensure it appears above other elements */
-  padding: 10px; /* Padding inside the menu */
-  width: 150px; /* Fixed width for the menu */
+  position: absolute;
+  background-color: white;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  z-index: 1000;
+  padding: 10px;
+  width: 150px;
 }
 
 .context-menu ul {
-  list-style: none; /* Remove default list styles */
-  margin: 0; /* Remove default margin */
-  padding: 0; /* Remove default padding */
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
 .context-menu li {
-  padding: 8px 12px; /* Padding for each menu item */
-  cursor: pointer; /* Pointer cursor on hover */
-  transition: background-color 0.2s; /* Smooth background transition */
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background-color 0.2s;
 }
 
 .context-menu li:hover {
-  background-color: #f0f0f0; /* Highlight on hover */
+  background-color: #f0f0f0;
 }
 
 .context-menu hr {
-  margin: 5px 0; /* Margin for the divider */
-  border: 0; /* Remove default border */
-  border-top: 1px solid #ccc; /* Custom border for the divider */
+  margin: 5px 0;
+  border: 0;
+  border-top: 1px solid #ccc;
 }
 
 .notify-windows {
-  width: 15vw;
+  min-width: 15vw;
+  max-width: 40vw;
   position: fixed;
   z-index: 9119;
   top: auto;
@@ -390,5 +440,56 @@ body {
 .notify-Error {
   background: rgb(255 62 62 / 33%);
   border: rgb(5 0 0 / 77%) solid 3px;
+}
+
+
+
+.logo {
+  font-size: 1.5rem;
+  font-weight: bold;
+  display: flex;
+  gap: 1rem;
+}
+
+.nav-links {
+  display: flex;
+  gap: 24px;
+}
+
+.nav-links a {
+  color: #ddd;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.nav-links a:hover {
+  color: #ff9800;
+}
+
+.user-temp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-temp img {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #444;
+}
+
+.user-temp span {
+  font-weight: 500;
+  color: #bbb;
+}
+
+.v-alert {
+  margin-bottom: 1vh;
+}
+
+a {
+  color: unset;
 }
 </style>

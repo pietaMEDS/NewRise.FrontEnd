@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { useRouter } from 'vue-router'
+import { useDevStore } from '@/stores/dev.js'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -7,6 +8,10 @@ export const useAuthStore = defineStore('auth', {
     user_id: null,
     fingerprint: null,
     c_fingerprint: null,
+    isAdmin: false,
+    isModerator: false,
+
+    ask_verify: null,
   }),
 
   actions: {
@@ -20,6 +25,10 @@ export const useAuthStore = defineStore('auth', {
       this.user_id = userId // Add user_id to the state
       sessionStorage.setItem('token', token)
       sessionStorage.setItem('user_id', userId)
+    },
+
+    setVerifyID(verifyID) {
+      this.ask_verify = verifyID
     },
 
     clearToken() {
@@ -37,6 +46,19 @@ export const useAuthStore = defineStore('auth', {
         return false
       }
       return !!this.token
+    },
+
+    async setIsAdmin() {
+      const response = await fetch(`${useDevStore().host}/isAdmin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.token}`
+        }
+      })
+      const data = await response.json()
+      this.isAdmin = data.isAdmin
+      this.isModerator = data.isModerator
     },
 
     setFingerprints(fingerprints) {

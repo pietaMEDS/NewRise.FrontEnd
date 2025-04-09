@@ -1,5 +1,5 @@
 #app {
-  margin-bottom: 6vh;
+  margin-top: 56px;
 }
 
 .backimage {
@@ -17,4 +17,8 @@ main {
   width: -webkit-fill-available;
   background-color: #5d0e13;
   color: white;
+}
+
+body {
+  min-height: 100vh;
 }

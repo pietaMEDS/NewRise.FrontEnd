@@ -21,12 +21,12 @@ const router = createRouter({
     {
       path: '/registration',
       name: 'registration',
-      component: () => import('../views/registration.vue'),
+      component: () => import('../views/RegistrationPage.vue'),
     },
     {
       path: '/login',
       name: 'login',
-      component: () => import('../views/login.vue'),
+      component: () => import('../views/LoginPage.vue'),
     },
     {
       path: '/profile/:id',
@@ -34,15 +34,15 @@ const router = createRouter({
       name: 'profile',
       component: () => import('../views/profile.vue'),
     },
-    {
-      path: '/forum/:id',
-      name: 'forum',
-      component: () => import('../views/forum.vue'),
-    },
+    // {
+    //   path: '/forum/:id',
+    //   name: 'forum',
+    //   component: () => import('../views/Forum-Main.vue'),
+    // },
     {
       path: '/forum',
       name: 'forumthemes',
-      component: () => import('../views/forumthemes.vue'),
+      component: () => import('../views/Forum-Themes.vue'),
     },
     {
       path: '/forum/chat/:id',
@@ -77,10 +77,21 @@ const router = createRouter({
       redirect: '/423',
       // component: () => import('../views/CF_CUXUI_results.vue'),
     },
+    {
+      path: '/calendar',
+      name: 'calendar',
+      component: () => import('../views/CalendarPage.vue'),
+    },
 
     {
       path: '/:pathMatch(.*)*',
       redirect: '/404',
+    },
+
+    {
+      path: '/test',
+      name: 'test',
+      component: () => import('../views/Test.vue'),
     },
   ],
 })

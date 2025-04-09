@@ -259,7 +259,7 @@ onMounted(async () => {
 }
 
 .profile-content {
-  background: #fff;
+  background: #1c1c1c;;
   border-radius: 8px;
   padding: 20px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);

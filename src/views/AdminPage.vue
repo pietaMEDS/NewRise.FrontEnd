@@ -21,44 +21,123 @@
             {{ GetResourceData(item, tabItem) }}
           </td>
           <td class="actions-button">
-            <button @click="OpenViewModal(item)" class="btn btn-primary">
-              <i class="bi bi-eye"></i>
-            </button>
-            <button @click="OpenEditModal(item)" class="btn btn-warning">
-              <i class="bi bi-pencil-square"></i>
-            </button>
-            <button @click="OpenDeleteModal(item)" class="btn btn-danger">
-              <i class="bi bi-trash"></i>
-            </button>
+            <v-btn
+              density="comfortable"
+              icon="mdi-shield-search"
+              variant="tonal"
+              @click="OpenViewModal(item)"
+            >
+            </v-btn>
+            <!--            <button @click="OpenViewModal(item)" class="btn btn-primary">-->
+            <!--              <i class="bi bi-eye"></i>-->
+            <!--            </button>-->
+            <!--            <button @click="OpenEditModal(item)" class="btn btn-warning">-->
+            <!--              <i class="bi bi-pencil-square"></i>-->
+            <!--            </button>-->
+            <!--            <button @click="OpenDeleteModal(item)" class="btn btn-danger">-->
+            <!--              <i class="bi bi-trash"></i>-->
+            <!--            </button>-->
           </td>
         </tr>
       </table>
       <div class="Statistic" v-else>
-        <button @click="activityCtxRefresh"><i class="bi bi-arrow-clockwise"></i></button>
-        <canvas id="Activity">{{ activityCtxRefresh() }} </canvas>
+        <v-app class="d-flex flex-column pa-6" style="background: none">
+          <v-slide-y-transition group>
+            <div
+              v-for="section in sections"
+              :key="section.title"
+              class="stat-section"
+              :style="{
+                background: section.bg,
+                borderRadius: '16px',
+                padding: '16px',
+                marginBottom: '32px',
+                color: 'white',
+              }"
+            >
+              <v-card class="section-header" color="rgba(20, 20, 50, 0.7)" dark>
+                <v-card-text class="text-h5">{{ section.icon }} {{ section.title }}</v-card-text>
+              </v-card>
+
+              <div class="stat-table">
+                <template v-for="card in section.cards" :key="card.title">
+                  <v-hover v-slot="{ isHovering, props }">
+                    <v-card
+                      v-bind="props"
+                      :class="{ hovered: isHovering }"
+                      color="rgba(30, 30, 128, 0.85)"
+                      dark
+                      width="300"
+                      elevation="10"
+                    >
+                      <v-skeleton-loader
+                        v-if="loading"
+                        type="card"
+                        height="200"
+                        color="rgba(50,50,70,0.8)"
+                        boilerplate
+                      ></v-skeleton-loader>
+
+                      <template v-else>
+                        <v-card-text class="white--text">
+                          <v-sheet color="rgba(0, 0, 0, .12)">
+                            <v-sparkline
+                              :model-value="card.data"
+                              color="#4FC3F7"
+                              line-width="4"
+                              height="100"
+                              stroke-linecap="round"
+                            >
+                              <template v-slot:label="card">
+                                {{ card.value }}
+                              </template>
+                            </v-sparkline>
+                          </v-sheet>
+                        </v-card-text>
+
+                        <v-card-text class="text-h6 font-weight-thin white--text">
+                          {{ card.title }}
+                        </v-card-text>
+                      </template>
+                    </v-card>
+                  </v-hover>
+                </template>
+              </div>
+            </div>
+          </v-slide-y-transition>
+        </v-app>
       </div>
     </div>
 
     <div v-if="selectedImageView" :style="'Z-index:' + (windowTop + 20)" class="image-viewer">
-      <div class="windowImageView">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">
-              <i class="bi bi-search"></i> Image_View
-              <span class="Headerusername"></span>
-            </h5>
-            <button type="button" class="window-close" @click="CloseImageView">
+      <v-dialog v-model="selectedImageView" max-width="700">
+        <v-card color="#1e1e2f" class="pa-4" rounded="lg">
+          <v-card-title class="d-flex justify-space-between align-center text-white">
+            <div class="d-flex align-center">
+              <v-icon class="mr-2">mdi-magnify</v-icon>
+            </div>
+            <v-btn icon @click="CloseImageView">
               <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
-          <div class="modal-body">
-            <img :src="selectedImageView" alt="ViewImage" />
-          </div>
-        </div>
-        <div class="resetBtn">
-          <button>Сбросить изображение</button>
-        </div>
-      </div>
+            </v-btn>
+          </v-card-title>
+
+          <v-card-text class="d-flex justify-center">
+            <v-img
+              :src="selectedImageView"
+              max-height="400"
+              max-width="600"
+              class="rounded-lg"
+            ></v-img>
+          </v-card-text>
+
+          <v-card-actions class="justify-center">
+            <v-btn color="red darken-2" variant="tonal" @click="resetImage">
+              <v-icon start>mdi-refresh</v-icon>
+              Сбросить изображение
+            </v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
     </div>
     <!--
 /****************
@@ -70,32 +149,26 @@
         <div class="modal-content" id="DID_NoId">
           <!--
         /*************************
-        * DELETE USER TYPE HEADER *
+        * DELETE HEADER *
         *************************/
 -->
-          <div class="modal-header" v-if="deleteData.type == 'user'">
-            <h5 class="modal-title">
-              <i class="bi bi-search"></i> Delete_User ->
-              <span class="Headerusername">{{ deleteData.login }}</span>
-            </h5>
-            <button type="button" class="window-close" @click="deleteData = null">
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
-          <!--
-        /*************************
-        * DELETE ALL TYPE HEADER *
-        *************************/
--->
-          <div class="modal-header" v-else @mousedown="onMouseDown">
-            <h5 class="modal-title">
-              <i class="bi bi-search"></i> Edit ->
-              <span class="Headerusername">{{ deleteData.typeName }} -> {{ deleteData.id }}</span>
-            </h5>
-            <button type="button" class="window-close" @click="deleteData = null">
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
+
+          <v-app style="width: 100%; height: auto">
+            <v-app-bar window class="modal-header" style="position: relative">
+              <h5 class="modal-title">
+                <span
+                  ><v-icon icon="mdi-trash-can-outline" /> Delete -> {{ deleteData.typeName }} ->
+                  <strong class="Headerusername">{{
+                    deleteData.login || deleteData.id
+                  }}</strong></span
+                >
+              </h5>
+              <v-btn color="black" elevation="3" icon @click="deleteData = null">
+                <i class="bi bi-x-lg"></i>
+              </v-btn>
+            </v-app-bar>
+          </v-app>
+
           <!--
         /*************************
         * DELETE USER TYPE BODY *
@@ -103,33 +176,54 @@
 -->
           <div class="modal-body" v-if="deleteData.type == 'user'">
             <div class="user-info">
-              <div class="user-avatar">
-                <img v-if="deleteData.avatar" :src="deleteData.avatar.path" alt="User Avatar" />
-                <img v-else src="/src/assets/users/default.png" alt="User Avatar" />
+              <div>
+                <v-avatar size="80">
+                  <v-img
+                    class="mx-auto"
+                    height="300"
+                    max-width="500"
+                    :src="deleteData.avatar?.path ?? '/src/assets/users/default.png'"
+                  >
+                    <template v-slot:placeholder>
+                      <div class="d-flex align-center justify-center fill-height">
+                        <v-progress-circular
+                          color="grey-lighten-4"
+                          indeterminate
+                        ></v-progress-circular>
+                      </div>
+                    </template>
+                    <template v-slot:error>
+                      <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    </template>
+                  </v-img>
+                </v-avatar>
               </div>
-              <div class="user-details">
-                <h6>{{ deleteData.name }}</h6>
-                <p>{{ deleteData.role.name }}</p>
-                <div class="progress" v-if="deleteData.progress">
-                  <div
-                    class="progress-bar"
-                    role="progressbar"
-                    :style="
-                      'width:' +
-                      deleteData.progress.current_xp / (deleteData.progress.max_xp * 0.01) +
-                      '%'
-                    "
-                    :width="deleteData.progress.current_xp / (deleteData.progress.max_xp * 0.01)"
-                    :aria-valuenow="deleteData.progress.current_xp"
-                    aria-valuemin="0"
-                    :aria-valuemax="deleteData.progress.max_xp"
-                  ></div>
+              <div class="user-details" style="padding-left: 10%">
+                <div style="display: flex; justify-content: space-around">
+                  <span>Ник: {{ deleteData.name }}</span>
+                  <span style="color: brown">Роль: {{ deleteData.role.name }}</span>
                 </div>
+                <h5 style="display: flex; justify-content: center">{{ deleteData.rank.name }}</h5>
+                <v-progress-linear
+                  v-if="deleteData.progress"
+                  color="light-green-darken-4"
+                  height="15"
+                  :model-value="
+                    deleteData.progress.current_xp / (deleteData.progress.max_xp * 0.01)
+                  "
+                  striped
+                >
+                  <strong
+                    >{{
+                      Math.ceil(
+                        deleteData.progress.current_xp / (deleteData.progress.max_xp * 0.01),
+                      )
+                    }}%</strong
+                  >
+                </v-progress-linear>
                 <div style="text-align: center">
                   <span v-if="deleteData.progress"
-                    >{{ deleteData.progress.current_xp }}/{{ deleteData.progress.max_xp }} ({{
-                      deleteData.progress.current_xp / (deleteData.progress.max_xp * 0.01)
-                    }}%) {{ deleteData.rank.name }}</span
+                    >{{ deleteData.progress.current_xp }} / {{ deleteData.progress.max_xp }}</span
                   >
                   <span style="background-color: rgb(0 0 0 / 37%); padding: 2px" v-else>
                     Не имеет ранга
@@ -166,52 +260,44 @@
               <button class="cancelBtn" @click="deleteData = null">Отмена</button>
             </div>
           </div>
+
           <!--
         /*************************
         * DELETE ALL TYPE BODY *
         *************************/
 -->
-          <div class="modal-body" v-else>
-            <div v-for="(item, index) in deleteData" :key="index">
-              <div v-if="index == 'id'"></div>
-              <div v-if="index == 'text'" class="post-content">
-                Сообщение:
-                <p
-                  class="post-content"
-                  v-for="(postText, postTextIndex) in deleteData[index].split(`\n`)"
-                  v-bind:key="postTextIndex"
-                >
-                  {{ postText }}
-                </p>
-              </div>
-              <div v-if="index == 'status'">Status: {{ deleteData[index] }}</div>
-              <div v-if="index == 'creator'">
-                Creator: <span class="user"> {{ deleteData[index].name }} </span>
-              </div>
-              <div v-if="index == 'forum'">
-                Форум: <span class="forum">{{ deleteData[index].name }}</span>
-              </div>
-              <div v-if="index == 'reaction'">
-                <div v-if="deleteData[index]">
-                  Ответ на: <span class="msgReact"> {{ deleteData[index].text }} </span>
-                </div>
-              </div>
-              <div class="dates">
-                <div v-if="index == 'created_at'">
-                  Создано: {{ NormalizeDate(deleteData[index]) }}
-                </div>
-                <div v-if="index == 'updated_at'">
-                  Изменено: {{ NormalizeDate(deleteData[index]) }}
-                </div>
-              </div>
-            </div>
+          <v-table v-else fixed-header class="modal-body">
+            <thead>
+              <tr>
+                <th class="text-left">Name</th>
+                <th class="text-left">Values</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(item, index) in deleteData" :key="index">
+                <td class="text-left">{{ index }}</td>
+                <td class="text-left" v-if="index == 'creator'">{{ deleteData[index].login }}</td>
+                <td class="text-left" v-else-if="index == 'forum'">{{ deleteData[index].name }}</td>
+                <td class="text-left" v-else-if="index == 'text'">
+                  <p
+                    class="post-content"
+                    v-for="(postText, postTextIndex) in deleteData[index].split(`\n`)"
+                    v-bind:key="postTextIndex"
+                  >
+                    {{ postText }}
+                  </p>
+                </td>
+                <td class="text-left" v-else>{{ deleteData[index] }}</td>
+              </tr>
+            </tbody>
+
             <hr />
             <h2 class="danger">Вы точно хотите удалить запись?</h2>
             <div class="actions">
               <button class="deleteBtn">Удалить</button>
               <button class="cancelBtn" @click="deleteData = null">Отмена</button>
             </div>
-          </div>
+          </v-table>
         </div>
       </div>
     </div>
@@ -229,102 +315,183 @@
     >
       <div v-if="windowData != null" class="modal-content" :id="'EID_' + windowData.id + index">
         <!--
-        /*************************
-        * EDIT USER TYPE HEADER *
-        *************************/
--->
-        <div class="modal-header" v-if="windowData.type == 'user'" @mousedown="onMouseDown">
-          <h5 class="modal-title">
-            <i class="bi bi-pencil-square"></i> Edit_User ->
-            <span class="Headerusername">{{ windowData.login }}</span>
-          </h5>
-          <button type="button" class="window-close" @click="editWindowsData[index] = null">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
-        <!--
-        /*************************
-        * EDIT ALL TYPE HEADER *
-        *************************/
--->
-        <div class="modal-header" v-else @mousedown="onMouseDown">
-          <h5 class="modal-title">
-            <i class="bi bi-search"></i> Edit ->
-            <span class="Headerusername">{{ windowData.typeName }} -> {{ windowData.id }}</span>
-          </h5>
-          <button type="button" class="window-close" @click="editWindowsData[index] = null">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
+        /**************
+        * EDIT HEADER *
+        ***************/
+        -->
+
+        <v-app style="width: 100%; height: auto">
+          <v-app-bar
+            window
+            class="modal-header"
+            style="position: relative"
+            @mousedown="onMouseDown"
+          >
+            <h5 class="modal-title">
+              <v-menu transition="slide-y-transition">
+                <template v-slot:activator="{ props }">
+                  <v-btn icon="mdi-menu" variant="text" v-bind="props"></v-btn>
+                </template>
+
+                <v-list>
+                  <v-list-item>
+                    <v-list-item-title>
+                      <v-btn
+                        prepend-icon="mdi-magnify"
+                        variant="text"
+                        @click="SwitchToView(windowData)"
+                      >
+                        View
+                      </v-btn>
+                    </v-list-item-title>
+                    <v-divider></v-divider>
+                    <v-list-item-title>
+                      <v-btn prepend-icon="mdi-square-edit-outline" variant="plain" disabled>
+                        Edit
+                      </v-btn>
+                    </v-list-item-title>
+                    <v-divider></v-divider>
+                    <v-list-item-title>
+                      <v-btn
+                        prepend-icon="mdi-trash-can-outline"
+                        variant="text"
+                        @click="OpenDeleteModal(windowData)"
+                      >
+                        Delete
+                      </v-btn>
+                    </v-list-item-title>
+                  </v-list-item>
+                </v-list>
+              </v-menu>
+              <span
+                ><v-icon icon="mdi-square-edit-outline" /> Edit -> {{ windowData.typeName }} ->
+                <strong class="Headerusername">{{
+                  windowData.login || windowData.id
+                }}</strong></span
+              >
+            </h5>
+            <v-btn color="black" elevation="3" icon @click="editWindowsData[index] = null">
+              <i class="bi bi-x-lg"></i>
+            </v-btn>
+          </v-app-bar>
+        </v-app>
+
         <!--
         /*************************
         * EDIT USER TYPE BODY *
         *************************/
 -->
         <div class="modal-body" v-if="windowData.type == 'user'">
-          <form @submit.prevent="submitEditForm">
-            <div class="user-info">
-              <div class="user-avatar edit-avatar" @click="SelectImageView(windowData.avatar)">
-                <img v-if="windowData.avatar" :src="windowData.avatar.path" alt="User Avatar" />
-                <img v-else src="/src/assets/users/default.png" alt="User Avatar" />
-                <i class="bi bi-pencil-fill hover-active"></i>
-              </div>
-              <div class="user-details">
-                <h6><input type="text" v-model="windowData.name" placeholder="Name" /></h6>
-                <p>
-                  <span>Role:</span>
-                  <select v-model="windowData.role.id">
-                    <option v-for="role in rolesData" :key="role.id" :value="role.id">
-                      {{ role.name }}
-                    </option>
-                  </select>
-                </p>
-                <div class="progress" v-if="windowData.progress">
-                  <div
-                    class="progress-bar"
-                    role="progressbar"
-                    :style="
-                      'width:' +
-                      windowData.progress.current_xp / (windowData.progress.max_xp * 0.01) +
-                      '%'
-                    "
-                    :width="windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)"
-                    :aria-valuenow="windowData.progress.current_xp"
-                    aria-valuemin="0"
-                    :aria-valuemax="windowData.progress.max_xp"
-                  ></div>
+          <div class="user-info">
+            <div>
+              <v-avatar size="80">
+                <v-img
+                  class="mx-auto"
+                  height="300"
+                  max-width="500"
+                  :src="windowData.avatar?.path ?? '/src/assets/users/default.png'"
+                >
+                  <template v-slot:placeholder>
+                    <div class="d-flex align-center justify-center fill-height">
+                      <v-progress-circular
+                        color="grey-lighten-4"
+                        indeterminate
+                      ></v-progress-circular>
+                    </div>
+                  </template>
+                  <template v-slot:error>
+                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                  </template>
+                </v-img>
+              </v-avatar>
+            </div>
+            <div style="padding-left: 10%; width: 80%">
+              <div style="display: flex; justify-content: space-around; flex-direction: column">
+                <div>
+                  <v-text-field
+                    :rules="rulesNickname"
+                    hide-details="auto"
+                    label="Nickname"
+                    :model-value="windowData.name"
+                  ></v-text-field>
                 </div>
-                <div style="text-align: center">
-                  <span v-if="windowData.progress"
-                    >{{ windowData.progress.current_xp }}/{{ windowData.progress.max_xp }} ({{
-                      windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)
-                    }}%) {{ windowData.rank.name }}</span
-                  >
-                  <span style="background-color: rgb(0 0 0 / 37%); padding: 2px" v-else>
-                    Не имеет ранга
-                  </span>
+                <div>
+                  <v-select
+                    label="Role"
+                    :model-value="windowData.role"
+                    :items="rolesData"
+                    item-title="name"
+                    item-value="id"
+                    :hint="`${windowData.role.name}, ${windowData.role.desc}`"
+                  ></v-select>
                 </div>
               </div>
-            </div>
-            <div class="additional_info">
-              <div class="email_container">
-                <h5>
-                  Email
-                  <span v-if="windowData.email_verified_at == null" class="NotVerified"
-                    ><i class="bi bi-x" style="width: 1px"></i>not verified<i
-                      class="bi bi-x"
-                      style="width: 1px"
-                    ></i></span
-                  ><span v-else class="Verified"><i class="bi bi-check-lg"></i></span>
-                </h5>
-                <input type="email" v-model="windowData.email" placeholder="Email" />
+              <h5 style="display: flex; justify-content: center">{{ windowData.rank.name }}</h5>
+              <v-progress-linear
+                v-if="windowData.progress"
+                color="light-green-darken-4"
+                height="15"
+                :model-value="windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)"
+                striped
+              >
+                <strong
+                  >{{
+                    Math.ceil(windowData.progress.current_xp / (windowData.progress.max_xp * 0.01))
+                  }}%</strong
+                >
+              </v-progress-linear>
+              <div style="text-align: center">
+                <span v-if="windowData.progress"
+                  >{{ windowData.progress.current_xp }} / {{ windowData.progress.max_xp }}</span
+                >
+                <v-number-input
+                  v-if="windowData.progress"
+                  :reverse="false"
+                  controlVariant="split"
+                  :label="null"
+                  :hideInput="false"
+                  inset
+                  variant="solo-filled"
+                  :min="-2"
+                  :max="windowData.progress.max_xp"
+                  v-model="windowData.progress.current_xp"
+                ></v-number-input>
+                <span style="background-color: rgb(0 0 0 / 37%); padding: 2px" v-else>
+                  Не имеет ранга
+                </span>
               </div>
             </div>
-            <div class="actions-buttons">
-              <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+          <div class="additional_info">
+            <div class="email_container" style="width: 70%">
+              <h5>
+                Email
+                <span v-if="windowData.email_verified_at == null" class="NotVerified"
+                  ><i class="bi bi-x" style="width: 1px"></i>Not verified<i
+                    class="bi bi-x"
+                    style="width: 1px"
+                  ></i></span
+                ><span v-else class="Verified"> Verified <i class="bi bi-check-lg"></i></span>
+              </h5>
+              <v-text-field
+                :disabled="windowData.email_verified_at"
+                v-model="windowData.email"
+                hide-details="auto"
+                label="Email"
+              ></v-text-field>
             </div>
-          </form>
+          </div>
+          <div class="log-btn">
+            <v-btn
+              prepend-icon="mdi-table-edit"
+              variant="outlined"
+              @click="openLogs(windowData.id)"
+            >
+              Save Changes
+            </v-btn>
+          </div>
         </div>
+
         <!--
         /*************************
         * EDIT ALL TYPE BODY *
@@ -380,33 +547,64 @@
     >
       <div v-if="windowData != null" class="modal-content" :id="'VID_' + windowData.id + index">
         <!--
-        /*************************
-        * VIEW USER TYPE HEADER *
-        *************************/
+        /**************
+        * VIEW HEADER *
+        **************/
 -->
-        <div class="modal-header" v-if="windowData.type == 'user'" @mousedown="onMouseDown">
-          <h5 class="modal-title">
-            <i class="bi bi-search"></i> View_User ->
-            <span class="Headerusername">{{ windowData.login }}</span>
-          </h5>
-          <button type="button" class="window-close" @click="viewWindowsData[index] = null">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
-        <!--
-        /*************************
-        * VIEW All TYPE HEADER *
-        *************************/
-  -->
-        <div class="modal-header" v-else @mousedown="onMouseDown">
-          <h5 class="modal-title">
-            <i class="bi bi-search"></i> View ->
-            <span class="Headerusername">{{ windowData.typeName }} -> {{ windowData.id }}</span>
-          </h5>
-          <button type="button" class="window-close" @click="viewWindowsData[index] = null">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
+        <v-app style="width: 100%; height: auto">
+          <v-app-bar
+            window
+            class="modal-header"
+            style="position: relative"
+            @mousedown="onMouseDown"
+          >
+            <h5 class="modal-title">
+              <v-menu transition="slide-y-transition">
+                <template v-slot:activator="{ props }">
+                  <v-btn icon="mdi-menu" variant="text" v-bind="props"></v-btn>
+                </template>
+
+                <v-list>
+                  <v-list-item>
+                    <v-list-item-title>
+                      <v-btn prepend-icon="mdi-magnify" variant="plain" disabled> View </v-btn>
+                    </v-list-item-title>
+                    <v-divider></v-divider>
+                    <v-list-item-title>
+                      <v-btn
+                        prepend-icon="mdi-square-edit-outline"
+                        variant="text"
+                        @click="OpenEditModal(windowData)"
+                      >
+                        Edit
+                      </v-btn>
+                    </v-list-item-title>
+                    <v-divider></v-divider>
+                    <v-list-item-title>
+                      <v-btn
+                        prepend-icon="mdi-trash-can-outline"
+                        variant="text"
+                        @click="OpenDeleteModal(windowData)"
+                      >
+                        Delete
+                      </v-btn>
+                    </v-list-item-title>
+                  </v-list-item>
+                </v-list>
+              </v-menu>
+              <span
+                ><v-icon icon="mdi-magnify" /> View -> {{ windowData.typeName }} ->
+                <strong class="Headerusername">{{
+                  windowData.login || windowData.id
+                }}</strong></span
+              >
+            </h5>
+            <v-btn color="black" elevation="3" icon @click="viewWindowsData[index] = null">
+              <i class="bi bi-x-lg"></i>
+            </v-btn>
+          </v-app-bar>
+        </v-app>
+
         <!--
         /*************************
         * VIEW USER TYPE BODY *
@@ -414,33 +612,50 @@
 -->
         <div class="modal-body" v-if="windowData.type == 'user'">
           <div class="user-info">
-            <div class="user-avatar">
-              <img v-if="windowData.avatar" :src="windowData.avatar.path" alt="User Avatar" />
-              <img v-else src="/src/assets/users/default.png" alt="User Avatar" />
+            <div>
+              <v-avatar size="80">
+                <v-img
+                  class="mx-auto"
+                  height="300"
+                  max-width="500"
+                  :src="windowData.avatar?.path ?? '/src/assets/users/default.png'"
+                >
+                  <template v-slot:placeholder>
+                    <div class="d-flex align-center justify-center fill-height">
+                      <v-progress-circular
+                        color="grey-lighten-4"
+                        indeterminate
+                      ></v-progress-circular>
+                    </div>
+                  </template>
+                  <template v-slot:error>
+                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                  </template>
+                </v-img>
+              </v-avatar>
             </div>
-            <div class="user-details">
-              <h6>{{ windowData.name }}</h6>
-              <p>{{ windowData.role.name }}</p>
-              <div class="progress" v-if="windowData.progress">
-                <div
-                  class="progress-bar"
-                  role="progressbar"
-                  :style="
-                    'width:' +
-                    windowData.progress.current_xp / (windowData.progress.max_xp * 0.01) +
-                    '%'
-                  "
-                  :width="windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)"
-                  :aria-valuenow="windowData.progress.current_xp"
-                  aria-valuemin="0"
-                  :aria-valuemax="windowData.progress.max_xp"
-                ></div>
+            <div class="user-details" style="padding-left: 10%">
+              <div style="display: flex; justify-content: space-around">
+                <span>Ник: {{ windowData.name }}</span>
+                <span style="color: brown">Роль: {{ windowData.role.name }}</span>
               </div>
+              <h5 style="display: flex; justify-content: center">{{ windowData.rank.name }}</h5>
+              <v-progress-linear
+                v-if="windowData.progress"
+                color="light-green-darken-4"
+                height="15"
+                :model-value="windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)"
+                striped
+              >
+                <strong
+                  >{{
+                    Math.ceil(windowData.progress.current_xp / (windowData.progress.max_xp * 0.01))
+                  }}%</strong
+                >
+              </v-progress-linear>
               <div style="text-align: center">
                 <span v-if="windowData.progress"
-                  >{{ windowData.progress.current_xp }}/{{ windowData.progress.max_xp }} ({{
-                    windowData.progress.current_xp / (windowData.progress.max_xp * 0.01)
-                  }}%) {{ windowData.rank.name }}</span
+                  >{{ windowData.progress.current_xp }} / {{ windowData.progress.max_xp }}</span
                 >
                 <span style="background-color: rgb(0 0 0 / 37%); padding: 2px" v-else>
                   Не имеет ранга
@@ -471,7 +686,13 @@
             </div>
           </div>
           <div class="log-btn">
-            <button @click="openLogs(windowData.id)">See logs</button>
+            <v-btn
+              prepend-icon="mdi-archive-eye"
+              variant="outlined"
+              @click="openLogs(windowData.id)"
+            >
+              See logs
+            </v-btn>
           </div>
         </div>
 
@@ -480,41 +701,34 @@
         * VIEW ALL TYPE BODY *
         *************************/
   -->
-        <div class="modal-body" v-else>
-          <div v-for="(item, index) in windowData" :key="index">
-            <div v-if="index == 'id'"></div>
-            <div v-if="index == 'text'" class="post-content">
-              Сообщение:
-              <p
-                class="post-content"
-                v-for="(postText, postTextIndex) in windowData[index].split(`\n`)"
-                v-bind:key="postTextIndex"
-              >
-                {{ postText }}
-              </p>
-            </div>
-            <div v-if="index == 'status'">Status: {{ windowData[index] }}</div>
-            <div v-if="index == 'creator'">
-              Creator: <span class="user"> {{ windowData[index].name }} </span>
-            </div>
-            <div v-if="index == 'forum'">
-              Форум: <span class="forum">{{ windowData[index].name }}</span>
-            </div>
-            <div v-if="index == 'reaction'">
-              <div v-if="windowData[index]">
-                Ответ на: <span class="msgReact"> {{ windowData[index].text }} </span>
-              </div>
-            </div>
-            <div class="dates">
-              <div v-if="index == 'created_at'">
-                Создано: {{ NormalizeDate(windowData[index]) }}
-              </div>
-              <div v-if="index == 'updated_at'">
-                Изменено: {{ NormalizeDate(windowData[index]) }}
-              </div>
-            </div>
-          </div>
-        </div>
+        <!--        <div class="modal-body" v-else>-->
+
+        <v-table v-else fixed-header class="modal-body">
+          <thead>
+            <tr>
+              <th class="text-left">Name</th>
+              <th class="text-left">Values</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, index) in windowData" :key="index">
+              <td class="text-left">{{ index }}</td>
+              <td class="text-left" v-if="index == 'creator'">{{ windowData[index].login }}</td>
+              <td class="text-left" v-else-if="index == 'forum'">{{ windowData[index].name }}</td>
+              <td class="text-left" v-else-if="index == 'text'">
+                <p
+                  class="post-content"
+                  v-for="(postText, postTextIndex) in windowData[index].split(`\n`)"
+                  v-bind:key="postTextIndex"
+                >
+                  {{ postText }}
+                </p>
+              </td>
+              <td class="text-left" v-else>{{ windowData[index] }}</td>
+            </tr>
+          </tbody>
+        </v-table>
+
         <div class="resize-handle" @mousedown="onResizeMouseDown('VID_' + windowData.id + index)">
           <i class="bi bi-textarea-resize"></i>
         </div>
@@ -528,7 +742,6 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useDevStore } from '@/stores/dev'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
-import { Chart, registerables } from 'chart.js'
 
 const authStore = useAuthStore()
 const userVerified = ref(false)
@@ -546,8 +759,6 @@ const selectedImageView = ref()
 const deleteData = ref()
 const draggableEl = ref()
 const looptimerSearch = ref()
-
-Chart.register(...registerables)
 
 const tabs = [
   {
@@ -596,59 +807,7 @@ const tabs = [
 
 const delay = (ms) => new Promise((res) => setTimeout(res, ms))
 
-const activityCtxRefresh = async () => {
-  await delay(1000)
-  const ctx = document.getElementById('Activity')
-
-  const today = new Date()
-  const lastWeek = []
-  for (let i = 0; i < 7; i++) {
-    const date = new Date(today)
-    date.setDate(today.getDate() - i)
-    lastWeek.push(
-      date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' }),
-    )
-  }
-  lastWeek.value = lastWeek.reverse()
-
-  try {
-    let response = await fetch(devStore.host + '/activitycount', {
-      method: 'GET',
-      body: JSON.stringify({ lastWeek }),
-      headers: {
-        Authorization: `Bearer ${authStore.token}`,
-      },
-    })
-    console.log(await response.data)
-  } catch (e) {
-    console.log(e)
-  }
-
-  new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels: lastWeek,
-      datasets: [
-        {
-          label: '# Активности',
-          data: [50, 2],
-          borderWidth: 1,
-        },
-      ],
-    },
-    options: {
-      scales: {
-        y: {
-          beginAtZero: true,
-        },
-      },
-    },
-  })
-}
-
 const OpenDeleteModal = (item) => {
-  item.type = selectedTab.value.type
-  item.typeName = selectedTab.value.name
   deleteData.value = item
 }
 
@@ -758,9 +917,13 @@ const rolesFetch = async () => {
 }
 
 const OpenEditModal = (item) => {
+  editWindowsData.value.push(item)
+}
+
+const SwitchToView = (item) => {
   item.type = selectedTab.value.type
   item.typeName = selectedTab.value.name
-  editWindowsData.value.push(item)
+  viewWindowsData.value.push(item)
 }
 
 const OpenViewModal = (item) => {
@@ -831,9 +994,70 @@ onMounted(async () => {
   await adminCheck()
   rolesFetch()
 })
+
+const loading = ref(false)
+
+// Данные и секции
+const activityDay = [10, 20, 30, 25, 40, 35, 50]
+const activityWeek = [50, 40, 60, 70, 90, 80, 100]
+const missionsCompleted = [1, 5, 3, 6, 8, 7]
+const clonesPromoted = [2, 4, 3, 5, 7]
+const battleDroidsDestroyed = [5, 10, 15, 20, 25]
+const activeBattalion = [10, 15, 20, 25, 30]
+
+const sections = [
+  {
+    title: 'Активность',
+    icon: '📊',
+    bg: 'linear-gradient(135deg, #1a1a3d, #2a2a6e)',
+    cards: [
+      { title: 'Активность за 24h', data: activityDay },
+      { title: 'Активность за 1week', data: activityWeek },
+      { title: 'Время сессии AVG()', data: activityDay },
+    ],
+  },
+  {
+    title: 'Пользователи',
+    icon: '',
+    bg: 'linear-gradient(135deg, #262626, #4343a1)',
+    cards: [
+      { title: 'New users', data: activityDay },
+      { title: 'Most Active user', data: activityDay },
+    ],
+  },
+  {
+    title: 'Форум',
+    icon: '🗨️',
+    bg: 'linear-gradient(135deg, #1e1e1e, #3e3e8a)',
+    cards: [
+      { title: 'Most viewed forum', data: activityDay },
+      { title: 'Most Actived forum', data: activityDay },
+    ],
+  },
+  {
+    title: 'Лор / Ивенты',
+    icon: '⚔️',
+    bg: 'linear-gradient(135deg, #2a1d1d, #5e3b3b)',
+    cards: [
+      { title: 'Completed Missions', data: missionsCompleted },
+      { title: 'Clone Promotions', data: clonesPromoted },
+      { title: 'Droids Destroyed', data: battleDroidsDestroyed },
+      { title: 'Most Active Battalion', data: activeBattalion },
+    ],
+  },
+]
+
+const rulesNickname = [
+  (value) => (value || '').length >= 3 || 'Min 3 characters',
+  (value) => (value || '').length <= 25 || 'Max 25 characters',
+]
 </script>
 
 <style scoped>
+:deep(.v-application__wrap) {
+  min-height: fit-content;
+}
+
 .admin-page {
   min-height: 90vh;
   display: flex;
@@ -857,6 +1081,8 @@ onMounted(async () => {
   padding: 0 10px 0 10px;
   width: -webkit-fill-available;
   height: -webkit-fill-available;
+  color: white;
+  background: #0a0a0a;
 }
 
 .modal-dialog {
@@ -872,15 +1098,17 @@ onMounted(async () => {
   min-width: 380px;
   min-height: 310px;
 }
+
 .modal-header {
   display: flex;
   justify-content: space-between;
   align-self: stretch;
-  background: linear-gradient(180deg, royalblue, blue 160%);
+  background: linear-gradient(180deg, #2d3e50, #1c2530 160%);
   border-top-left-radius: 5px;
   border-top-right-radius: 5px;
   cursor: move;
 }
+
 .Headerusername {
   color: black;
 }
@@ -892,7 +1120,7 @@ onMounted(async () => {
 
 .user-info {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   margin-top: 5%;
 }
 
@@ -1071,23 +1299,52 @@ onMounted(async () => {
 }
 
 .navigation-menu {
-  min-width: 10vw;
-  color: white;
-  background: linear-gradient(10deg, #0e473b, #2200fd 160%);
+  background-color: #1c1c2e;
+  padding: 1rem;
+  border-radius: 12px;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+  width: fit-content;
 }
+
+.navigation-menu ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: stretch;
+}
+
 .navigation-menu li {
-  margin-top: 10px;
-  list-style-type: none;
-  padding: 10px;
+  color: #ccc;
+  background-color: #2a2a40;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
   cursor: pointer;
-  transition: background-color 0.3s;
-  border: black 2px solid;
-  border-top-left-radius: 15px;
-  border-bottom-left-radius: 15px;
+  transition: all 0.3s ease;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: center;
+  justify-content: center;
 }
 
 .navigation-menu li:hover {
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: #3a3a55;
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.navigation-menu li .active {
+  background-color: #1976d2;
+  color: #fff;
+}
+
+.navigation-menu li i {
+  font-size: 1.2rem;
 }
 
 .content {
@@ -1105,14 +1362,6 @@ td {
   padding: 5px;
   border: 1px solid #ddd;
   text-align: left;
-}
-
-tr:nth-child(even) {
-  background-color: #f2f2f2;
-}
-
-tr:hover {
-  background-color: #e0e0e0;
 }
 
 td:last-child {
@@ -1164,7 +1413,6 @@ table .actions-button {
 }
 
 .post-content {
-  background-color: #f9f9f9;
   padding: 15px;
   margin: 10px 0;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
@@ -1279,8 +1527,14 @@ tr td:last-child {
   border-right-color: blueviolet;
 }
 
+tr:last-child td {
+  border-bottom: 1px blueviolet solid;
+}
+
 tr:first-child td {
   border-top-style: solid;
+  border-top: blueviolet 1px solid;
+  border-bottom: gray 1px solid;
 }
 tr td:first-child {
   border-left-style: solid;
@@ -1290,5 +1544,53 @@ tr td:first-child {
   width: 10px;
   height: 10px;
   background-color: gray;
+}
+
+.Statistic div {
+  height: fit-content;
+}
+
+.stat-table div {
+  margin: 1vh;
+}
+
+.stat-table {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+}
+.hovered {
+  transform: translateY(-5px) scale(1.02);
+  transition: 0.3s ease;
+}
+.section-header {
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.white--text {
+  color: #fff !important;
+}
+
+div.stat-table div:nth-child(2) {
+  padding: 0;
+  margin: 0;
+}
+
+.v-card-text {
+  color: white;
+}
+
+:deep(.modal-content .v-toolbar__content) {
+  display: flex;
+  justify-content: space-between;
+  height: fit-content !important;
+}
+:deep(.v-application) {
+  background-color: rgba(0, 0, 0, 0);
+}
+
+:deep(.v-table.v-table--fixed-header > .v-table__wrapper > table > thead > tr > th) {
+  background-color: black !important;
 }
 </style>

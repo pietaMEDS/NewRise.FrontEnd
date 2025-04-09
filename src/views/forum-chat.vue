@@ -5,102 +5,171 @@
     </div>
 
     <div v-else>
-      <div class="posts">
-        <template v-for="post in posts">
-          <div
-            v-if="post.status != 'deleted'"
-            v-bind:key="post.id"
-            @contextmenu="setDoubleContext(post)"
-            class="post"
-            :id="`postID_` + post.id"
-          >
-            <div class="post-sidebar">
-              <img
-                v-if="post.creator.avatar"
-                :src="post.creator.avatar.path"
-                :alt="post.creator.login"
-                class="avatar"
-              />
-              <img v-else src="@/assets/users/default.png" alt="default" class="avatar" />
-              <div class="author-name">{{ post.creator.name }}</div>
-            </div>
-            <div class="post-main">
-              <div class="post-header">
-                <span class="date">{{ formatDate(post.created_at) }}</span>
-                <span v-if="post.created_at !== post.updated_at" class="post-updated"
-                  >Изменено ({{ formatDate(post.updated_at) }})</span
-                >
-                <div class="post-actions">
-                  <button class="action-btn reply" @click="replyToPost(post)">Ответить</button>
-                  <button
-                    v-if="post.creator.id == currentUserId || userVerified"
-                    class="action-btn edit"
-                    @click="editPost(post)"
+      <div class="chat-container">
+        <v-infinite-scroll side="start" :items="posts" @load="load">
+          <template v-for="(post, index) in posts" :key="post.id">
+            <div
+              class="message"
+              v-if="post.status != 'deleted'"
+              @contextmenu="setDoubleContext(post)"
+              :id="`postID_` + post.id"
+            >
+              <!-- Левая панель -->
+              <div class="user-info">
+                <v-avatar size="80">
+                  <v-img
+                    class="mx-auto"
+                    height="300"
+                    max-width="500"
+                    :src="post.creator.avatar?.path ?? '/src/assets/users/default.png'"
                   >
-                    Изменить
-                  </button>
-                  {{ post.id }}
-                  <button
-                    v-if="post.creator.id == currentUserId || userVerified"
-                    class="action-btn delete"
-                    @click="deletePost(post)"
-                  >
-                    Удалить
-                  </button>
+                    <template v-slot:placeholder>
+                      <div class="d-flex align-center justify-center fill-height">
+                        <v-progress-circular
+                          color="grey-lighten-4"
+                          indeterminate
+                        ></v-progress-circular>
+                      </div>
+                    </template>
+                    <template v-slot:error>
+                      <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    </template>
+                  </v-img>
+                </v-avatar>
+                <div class="username">{{ post.creator.name }}</div>
+                <div class="rank">{{ post.creator.rank.name }}</div>
+                <div>
+                  <v-chip class="ma-2" label>
+                    <v-icon icon="mdi-account" start></v-icon>
+                    {{ post.creator.role.name }}
+                  </v-chip>
                 </div>
               </div>
-              <div v-if="post.reaction" class="reaction-preview">
-                <a
-                  v-if="post.reaction.status == 'deleted'"
-                  :href="`#postID_` + post.reaction.id"
-                  class="reaction-content"
-                >
-                  <span class="reaction-author">@{{ post.reaction.creator.name }}</span
-                  >:
-                  <span class="reaction-text">Сообщение было удалено.</span>
-                </a>
-                <a v-else :href="`#postID_` + post.reaction.id" class="reaction-content">
-                  <span class="reaction-author">@{{ post.reaction.creator.name }}</span
-                  >:
-                  <span class="reaction-text">{{
-                    post.reaction.text.length > 20
-                      ? post.reaction.text.slice(0, 20) + '...'
-                      : post.reaction.text
-                  }}</span>
-                </a>
-              </div>
-              <div
-                class="post-content"
-                v-for="(postText, postTextIndex) in post.text.split(`\n`)"
-                :key="postTextIndex"
-              >
-                <p>{{ postText }}</p>
+
+              <!-- Правая панель -->
+              <div class="message-content">
+                <div class="message-header">
+                  <div class="d-flex justify-end align-items-center">
+                    <span v-if="post.created_at !== post.updated_at">
+                      <span class="text-center">
+                        <v-chip label> edited </v-chip>
+                      </span>
+                    </span>
+                    <span class="date">{{ formatDate(post.created_at) }}</span>
+
+                    <v-menu>
+                      <template v-slot:activator="{ props }">
+                        <v-btn
+                          icon="mdi-dots-vertical"
+                          variant="plain"
+                          v-bind="props"
+                          style="background-color: none"
+                          @click.capture="CalculateMessageActions(post)"
+                        ></v-btn>
+                      </template>
+
+                      <v-list>
+                        <v-list-item v-for="(item, i) in SelectedPostActions" :key="i" :value="i">
+                          <v-list-item-title @click="item.action">{{
+                            item.name
+                          }}</v-list-item-title>
+                        </v-list-item>
+                      </v-list>
+                    </v-menu>
+                  </div>
+                </div>
+                <div class="message-text">
+                  <div class="reaction" v-if="post.reaction">
+                    <div class="reaction-header">@{{ post.reaction.creator.name }}</div>
+                    <div
+                      class="reaction-content"
+                      @click="post.reaction.showFull = !post.reaction.showFull"
+                    >
+                      <transition name="expand">
+                        <div v-if="post.reaction.showFull" class="reaction-text">
+                          <p
+                            v-for="(postText, index) in post.reaction.text.split(`\n`)"
+                            :key="index"
+                          >
+                            {{ postText }}
+                          </p>
+                        </div>
+                      </transition>
+                      <transition name="expand">
+                        <div v-if="!post.reaction.showFull" class="reaction-text">
+                          {{
+                            post.reaction.text.length > 20
+                              ? post.reaction.text.slice(0, 20) + '...'
+                              : post.reaction.text
+                          }}
+                        </div>
+                      </transition>
+                    </div>
+                  </div>
+
+                  <p
+                    v-for="(postText, postTextIndex) in post.text.split(`\n`)"
+                    v-bind:key="postTextIndex"
+                  >
+                    {{ postText }}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
-        </template>
+          </template>
+        </v-infinite-scroll>
       </div>
 
-      <div class="new-post">
-        <div v-if="ReplyPost" class="reply-preview">
-          <img
-            class="replyimg"
-            v-if="ReplyPost.creator.avatar"
-            :src="ReplyPost.creator.avatar.path"
-            :alt="ReplyPost.creator.login"
-          /><img
-            v-else
-            class="replyimg"
-            src="@/assets/users/default.png"
-            :alt="ReplyPost.creator.login"
-          />{{ ReplyPost.text.length > 20 ? ReplyPost.text.slice(0, 20) + '...' : ReplyPost.text }}
+      <div class="new-post-container">
+        <div class="new-post-header">
+          <div class="reply-creator" v-if="ReplyPost">
+            <div class="reply-creator-avatar">
+              <v-avatar>
+                <v-img
+                  class="mx-auto"
+                  height="300"
+                  max-width="500"
+                  :src="ReplyPost.creator.avatar?.path ?? '/src/assets/users/default.png'"
+                >
+                  <template v-slot:placeholder>
+                    <div class="d-flex align-center justify-center fill-height">
+                      <v-progress-circular
+                        color="grey-lighten-4"
+                        indeterminate
+                      ></v-progress-circular>
+                    </div>
+                  </template>
+                  <template v-slot:error>
+                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                  </template>
+                </v-img>
+              </v-avatar>
+            </div>
+            <div class="reply-creator-name">{{ ReplyPost.creator.name }}</div>
+            <div class="reply-creator-text">
+              {{
+                ReplyPost.text.length > 20 ? ReplyPost.text.slice(0, 20) + '...' : ReplyPost.text
+              }}
+            </div>
+            <div class="reply-cancel">
+              <v-btn icon="mdi-close" variant="outlined" @click="cancelReply"> </v-btn>
+            </div>
+          </div>
         </div>
-        <textarea
-          v-model="newPost"
-          placeholder="Напишите ваше сообщение..."
-          :disabled="!loaded"
-        ></textarea>
-        <div class="post-actions">
+        <div class="new-post-body">
+          <v-textarea
+            clearable
+            counter
+            :rules="newPostRule"
+            label="Новое сообщение..."
+            variant="solo-filled"
+            v-model="newPost"
+            :disabled="!loaded"
+            bg-color="#353535"
+            @keyup.ctrl.enter="createPost"
+          ></v-textarea>
+        </div>
+        <div class="new-post-footer">
           <button @click="createPost" :disabled="!loaded || !newPost.trim()">Отправить</button>
           <button @click="cancelReply" v-if="ReplyPost">Отменить</button>
         </div>
@@ -119,8 +188,8 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, onMounted, onUnmounted, computed, nextTick } from 'vue'
+import { createRouter, createWebHashHistory, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import router from '@/router'
 import { useContextAditionsActionsStore } from '@/stores/contextFunctions'
@@ -133,6 +202,7 @@ const route = useRoute()
 const loaded = ref(false)
 const posts = ref([])
 const newPost = ref('')
+const SelectedPostActions = ref({})
 const currentUserId = authStore.user_id
 const showModal = ref(false)
 const EditPost = ref('')
@@ -143,6 +213,26 @@ const contextActionsStore = useContextAditionsActionsStore()
 const socket = ref(null)
 const channel = ref(null)
 const notificationStore = useNotificationsStore()
+const newPostRule = [(v) => v.length <= 200 || 'Max 200 characters']
+const perPageSetting = ref(10)
+const hasMore = ref(true)
+const nextItemsLink = ref(
+  `${useDevStore().host}/messages/${route.params.id}?per_page=${perPageSetting.value}`,
+)
+
+const scrollToBottom = () => {
+  nextTick(() => {
+    setTimeout(() => {
+      const chatContainer = document.querySelector('.chat-container')
+      if (chatContainer) {
+        chatContainer.scrollTop = chatContainer.scrollHeight
+        console.log('Скроллим вниз:', chatContainer.scrollHeight)
+      } else {
+        console.error('❌ Элемент .chat-container не найден')
+      }
+    }, 100)
+  })
+}
 
 const connectChatSocket = () => {
   socket.value = new Pusher('c99fad2f51f6408f6964', {
@@ -200,6 +290,40 @@ const formatDate = (date) => {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+const CalculateMessageActions = (post) => {
+  if (post.creator.id == currentUserId || userVerified.value) {
+    SelectedPostActions.value = [
+      {
+        name: 'Ответить...',
+        action: async function () {
+          replyToPost(post)
+        },
+      },
+      {
+        name: 'Удалить сообщение',
+        action: async function () {
+          deletePost(post)
+        },
+      },
+      {
+        name: 'Изменить сообщение',
+        action: async function () {
+          editPost(post)
+        },
+      },
+    ]
+  } else {
+    SelectedPostActions.value = [
+      {
+        name: 'Ответить...',
+        action: async function () {
+          replyToPost(post)
+        },
+      },
+    ]
+  }
 }
 
 const setDoubleContext = (post) => {
@@ -309,21 +433,52 @@ const createPost = async () => {
 }
 
 const fetchPosts = async () => {
+  if (!route.params.id || !hasMore.value) return
+
   try {
-    if (route.params.id == undefined) {
-      clearInterval(intervalId.value)
-      return
-    }
-    const response = await fetch(`${useDevStore().host}/messages/${route.params.id}`)
+    const chatContainer = document.querySelector('.chat-container')
+    let prevScrollHeight = chatContainer ? chatContainer.scrollHeight : 0
+
+    const response = await fetch(nextItemsLink.value)
     const data = await response.json()
-    posts.value = data.data
+
+    if (data.data.length > 0) {
+      const prevHeightBeforeUpdate = chatContainer ? chatContainer.scrollHeight : 0
+
+      posts.value.unshift(...data.data.reverse())
+
+      nextTick(() => {
+        if (chatContainer) {
+          // Сохраняем позицию скролла после обновления
+          const heightDiff = chatContainer.scrollHeight - prevHeightBeforeUpdate
+          chatContainer.scrollTop += heightDiff
+        }
+      })
+
+      if (data.links.next != null) {
+        nextItemsLink.value = `${data.links.next}&per_page=${perPageSetting.value}`
+      } else {
+        hasMore.value = false
+      }
+    } else {
+      hasMore.value = false
+    }
+
     loaded.value = true
+
+    // Если первая загрузка - скроллим вниз
+    if (data.links.prev == null) {
+      scrollToBottom()
+    }
   } catch (error) {
     console.error('Ошибка при загрузке постов:', error)
   }
 }
 
-const intervalId = ref(null)
+const load = async ({ done }) => {
+  await fetchPosts()
+  done(hasMore.value ? 'ok' : 'empty')
+}
 
 const editPost = (post) => {
   if (post.creator.id == authStore.user_id) {
@@ -389,8 +544,7 @@ const updatePost = async () => {
 
 const replyToPost = (post) => {
   ReplyPost.value = post
-  newPost.value.message_id = post.id // Добавляем имя автора поста в новое сообщение
-  // Здесь можно добавить логику для отображения текста сообщения над полем ввода
+  // newPost.value = `@${post.creator.name}:${post.id} ${newPost.value}`
 }
 
 const cancelReply = () => {
@@ -432,59 +586,69 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.message-header > div span {
+  margin-left: 10px;
+}
+
+.chat-container {
+  background: #1e1e1e;
+  color: #fff;
+  padding: 15px;
+  border-radius: 8px;
+  overflow-y: scroll;
+  height: 100vh;
+}
+
+.message {
+  display: flex;
+  padding: 15px;
+  background: #2b2b2b;
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.username {
+  font-size: 18px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.rank {
+  font-size: 14px;
+  color: #aaa;
+  margin: 2px 0;
+}
+
+.role {
+  font-size: 12px;
+  background: #2f855a;
+  padding: 5px 10px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.message-content {
+  flex: 1;
+  padding-left: 15px;
+}
+
+.message-header {
+  font-size: 14px;
+  color: #bbb;
+  margin-bottom: 5px;
+  border-bottom: 2px solid #444;
+}
+
+.message-text {
+  font-size: 16px;
+  padding: 10px;
+  border-radius: 6px;
+}
+
 .forum-posts {
-  max-width: 900px;
+  max-width: 95%;
   margin: 0 auto;
   padding: 20px;
-}
-
-.posts {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.post {
-  display: flex;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.post-sidebar {
-  padding: 20px;
-  background: #f8f9fa;
-  border-radius: 8px 0 0 8px;
-  width: 150px;
-  text-align: center;
-}
-
-.avatar {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
-  margin-bottom: 10px;
-}
-
-.author-name {
-  font-weight: 500;
-  color: #2c3e50;
-  word-break: break-word;
-}
-
-.post-main {
-  flex: 1;
-  padding: 20px;
-  min-width: 0;
-}
-
-.post-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #eee;
 }
 
 .date {
@@ -495,35 +659,6 @@ onUnmounted(() => {
 .post-actions {
   display: flex;
   gap: 10px;
-}
-
-.action-btn {
-  padding: 5px 10px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 0.9em;
-  transition: background 0.2s;
-}
-
-.action-btn.edit {
-  background: #e9ecef;
-  color: #495057;
-}
-
-.action-btn.delete {
-  background: #fff0f0;
-  color: #dc3545;
-}
-
-.action-btn:hover {
-  opacity: 0.8;
-}
-
-.post-content {
-  line-height: 1.6;
-  color: #333;
-  word-wrap: break-word;
 }
 
 .new-post {
@@ -546,17 +681,12 @@ textarea {
 
 button {
   padding: 10px 20px;
-  background: #007bff;
   color: white;
   border: none;
   border-radius: 4px;
   cursor: pointer;
   font-weight: 500;
   transition: background 0.2s;
-}
-
-button:hover:not(:disabled) {
-  background: #0056b3;
 }
 
 button:disabled {
@@ -607,12 +737,6 @@ button:disabled {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
 
-.post-updated {
-  color: #666;
-  font-weight: normal;
-  font-size: 0.8em;
-}
-
 .replyimg {
   width: 40px;
   height: 40px;
@@ -627,10 +751,190 @@ button:disabled {
   font-size: 0.9em;
 }
 
+.user-info {
+  width: 180px;
+  text-align: center;
+  padding-right: 15px;
+  border-right: 2px solid #444;
+}
+
+.username {
+  font-size: 18px;
+  font-weight: bold;
+  margin-top: 5px;
+}
+
+.rank {
+  font-size: 14px;
+  color: #aaa;
+  margin: 2px 0;
+}
+
+.message-content {
+  flex: 1;
+  padding-left: 15px;
+}
+
+.message-header {
+  font-size: 14px;
+  color: #bbb;
+  margin-bottom: 5px;
+}
+
+.reaction {
+  position: relative;
+  background-color: #353535;
+  padding: 12px 15px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.reaction:hover {
+  background-color: #404040;
+}
+
+/* "Стенд парикмахера" */
+.reaction::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    45deg,
+    #4caf50,
+    #4caf50 6px,
+    #2e7d32 6px,
+    #2e7d32 12px
+  );
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+
+.reaction-header {
+  font-weight: bold;
+  color: #4caf50;
+  font-size: 15px;
+  margin-bottom: 6px;
+  background-color: rgba(76, 175, 80, 0.1);
+  padding: 4px 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
 .reaction-content {
-  color: #333;
-  text-decoration: none;
-  border: #033c799d dashed;
-  border-radius: 15px;
+  background-color: #333;
+  color: #fff;
+  padding: 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-top: 10px;
+}
+
+.reaction-content:hover {
+  background-color: #444;
+}
+
+.expand-enter-active,
+.expand-leave-active {
+  transition:
+    max-height 0.4s ease,
+    opacity 0.4s ease;
+}
+
+.expand-enter-from,
+.expand-leave-to {
+  max-height: 0;
+  opacity: 0;
+}
+
+.expand-enter-to,
+.expand-leave-from {
+  max-height: 700px;
+  opacity: 1;
+}
+
+.new-post-container {
+  background-color: #2b2b2b;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 0 15px rgba(0, 0, 0, 0.4);
+  color: #fff;
+  margin-top: 20px;
+}
+
+.new-post-header {
+  margin-bottom: 15px;
+}
+
+.reply-creator {
+  display: flex;
+  align-items: center;
+  background-color: #3a3a3a;
+  padding: 10px;
+  border-radius: 8px;
+}
+
+.reply-creator-avatar {
+  margin-right: 10px;
+}
+
+.reply-creator-name {
+  font-weight: bold;
+  margin-right: 10px;
+  color: #4caf50;
+}
+
+.reply-creator-text {
+  color: #ccc;
+  font-style: italic;
+  max-width: 400px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.new-post-body {
+  margin-bottom: 15px;
+}
+
+.new-post-footer {
+  display: flex;
+  gap: 10px;
+}
+
+.new-post-footer button {
+  padding: 10px 20px;
+  border: none;
+  border-radius: 6px;
+  background-color: #4caf50;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.new-post-footer button:hover {
+  background-color: #45a049;
+}
+
+.new-post-footer button:disabled {
+  background-color: #666;
+  cursor: not-allowed;
+}
+
+.new-post-footer button:nth-child(2) {
+  background-color: #e53935;
+}
+
+.new-post-footer button:nth-child(2):hover {
+  background-color: #d32f2f;
+}
+
+:deep(.v-counter) {
+  color: #a9a9a9;
 }
 </style>

@@ -3,10 +3,8 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDevStore } from '@/stores/dev'
-import { useNotificationsStore } from '@/stores/pushNotifications.js'
 
 const route = useRoute()
-const router = useRouter()
 const authStore = useAuthStore()
 const forumCategories = ref([])
 const isLoading = ref(true)
@@ -35,7 +33,7 @@ const adminCheck = async () => {
       isAdmin.value = true
     }
   } catch (error) {
-    console.error('Ошибка при проверке администратора:', error)
+    isAdmin.value = false
   }
 }
 

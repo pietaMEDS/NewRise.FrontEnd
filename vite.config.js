@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { networkInterfaces } from 'node:os'
-
+import vuetify from 'vite-plugin-vuetify'
 // https://vite.dev/config/
 
 const nets = networkInterfaces()
@@ -27,7 +27,7 @@ for (const name of Object.keys(nets)) {
 console.log(`local ip is: ${Object.values(results)}`)
 
 export default defineConfig({
-  plugins: [vue(), vueDevTools()],
+  plugins: [vue(), vueDevTools(), vuetify({ autoImport: true, iconfont: 'mdi' }),],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
