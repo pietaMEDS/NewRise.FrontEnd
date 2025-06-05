@@ -21,7 +21,7 @@
                     class="mx-auto"
                     height="300"
                     max-width="500"
-                    :src="post.creator.avatar?.path ?? '/src/assets/users/default.png'"
+                    :src="post.creator.avatar?.path ?? '/placeholders/users/default.png'"
                   >
                     <template v-slot:placeholder>
                       <div class="d-flex align-center justify-center fill-height">
@@ -32,7 +32,7 @@
                       </div>
                     </template>
                     <template v-slot:error>
-                      <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                      <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                     </template>
                   </v-img>
                 </v-avatar>
@@ -78,7 +78,7 @@
                     </v-menu>
                   </div>
                 </div>
-                <div class="message-text">
+                <div class="message-text markdown-preview">
                   <div class="reaction" v-if="post.reaction">
                     <div class="reaction-header">@{{ post.reaction.creator.name }}</div>
                     <div
@@ -90,19 +90,22 @@
                           <p
                             v-for="(postText, index) in post.reaction.text.split(`\n`)"
                             :key="index"
-                          >
-                            {{ postText }}
-                          </p>
+                            v-html="md.render(postText)"
+                          ></p>
                         </div>
                       </transition>
                       <transition name="expand">
-                        <div v-if="!post.reaction.showFull" class="reaction-text">
-                          {{
-                            post.reaction.text.length > 20
-                              ? post.reaction.text.slice(0, 20) + '...'
-                              : post.reaction.text
-                          }}
-                        </div>
+                        <div
+                          v-if="!post.reaction.showFull"
+                          class="reaction-text"
+                          v-html="
+                            md.render(
+                              post.reaction.text.length > 20
+                                ? post.reaction.text.slice(0, 20) + '...'
+                                : post.reaction.text,
+                            )
+                          "
+                        ></div>
                       </transition>
                     </div>
                   </div>
@@ -110,9 +113,8 @@
                   <p
                     v-for="(postText, postTextIndex) in post.text.split(`\n`)"
                     v-bind:key="postTextIndex"
-                  >
-                    {{ postText }}
-                  </p>
+                    v-html="md.render(postText)"
+                  ></p>
                 </div>
               </div>
             </div>
@@ -129,7 +131,7 @@
                   class="mx-auto"
                   height="300"
                   max-width="500"
-                  :src="ReplyPost.creator.avatar?.path ?? '/src/assets/users/default.png'"
+                  :src="ReplyPost.creator.avatar?.path ?? '/placeholders/users/default.png'"
                 >
                   <template v-slot:placeholder>
                     <div class="d-flex align-center justify-center fill-height">
@@ -140,37 +142,52 @@
                     </div>
                   </template>
                   <template v-slot:error>
-                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                   </template>
                 </v-img>
               </v-avatar>
             </div>
             <div class="reply-creator-name">{{ ReplyPost.creator.name }}</div>
-            <div class="reply-creator-text">
-              {{
-                ReplyPost.text.length > 20 ? ReplyPost.text.slice(0, 20) + '...' : ReplyPost.text
-              }}
-            </div>
+            <div
+              class="reply-creator-text markdown-preview"
+              v-html="
+                md.render(
+                  ReplyPost.text.length > 20 ? ReplyPost.text.slice(0, 20) + '...' : ReplyPost.text,
+                )
+              "
+            ></div>
             <div class="reply-cancel">
               <v-btn icon="mdi-close" variant="outlined" @click="cancelReply"> </v-btn>
             </div>
           </div>
         </div>
         <div class="new-post-body">
-          <v-textarea
-            clearable
-            counter
-            :rules="newPostRule"
-            label="Новое сообщение..."
-            variant="solo-filled"
-            v-model="newPost"
-            :disabled="!loaded"
-            bg-color="#353535"
-            @keyup.ctrl.enter="createPost"
-          ></v-textarea>
+          <div class="message-editor" @click="focusInput" style="cursor: text">
+            <div
+              v-if="!isFocused"
+              class="markdown-preview pa-4"
+              :class="{ 'text-grey-lighten-2': !newPost }"
+              v-html="renderedMarkdown"
+            />
+
+            <v-textarea
+              v-else
+              ref="editor"
+              v-model="newPost"
+              variant="solo-filled"
+              auto-grow
+              clearable
+              bg-color="#2c2c2c"
+              color="primary"
+              placeholder="Напишите сообщение..."
+              hide-details
+              @blur="isFocused = false"
+              @keyup.ctrl.enter="createPost"
+            />
+          </div>
         </div>
         <div class="new-post-footer">
-          <button @click="createPost" :disabled="!loaded || !newPost.trim()">Отправить</button>
+          <v-btn :loading="isLoading" @click="createPost" :disabled="!loaded || !newPost.trim() || isLoading">Отправить</v-btn>
           <button @click="cancelReply" v-if="ReplyPost">Отменить</button>
         </div>
       </div>
@@ -196,10 +213,14 @@ import { useContextAditionsActionsStore } from '@/stores/contextFunctions'
 import Pusher from 'pusher-js'
 import { useDevStore } from '@/stores/dev'
 import { useNotificationsStore } from '@/stores/pushNotifications.js'
+import markdownit from 'markdown-it'
+import { full as emoji } from 'markdown-it-emoji'
+import markdown_it_checkbox from 'markdown-it-task-checkbox'
 
 const authStore = useAuthStore()
 const route = useRoute()
 const loaded = ref(false)
+const isLoading = ref(false)
 const posts = ref([])
 const newPost = ref('')
 const SelectedPostActions = ref({})
@@ -207,18 +228,26 @@ const currentUserId = authStore.user_id
 const showModal = ref(false)
 const EditPost = ref('')
 const ReplyPost = ref('')
-const userVerified = ref(false)
 const messageActions = ref()
 const contextActionsStore = useContextAditionsActionsStore()
 const socket = ref(null)
 const channel = ref(null)
 const notificationStore = useNotificationsStore()
-const newPostRule = [(v) => v.length <= 200 || 'Max 200 characters']
+const newPostRule = [(v) => v.length <= 1000 || 'Max 1000 characters']
 const perPageSetting = ref(10)
 const hasMore = ref(true)
+const isFocused = ref(false)
+const editor = ref(null)
 const nextItemsLink = ref(
   `${useDevStore().host}/messages/${route.params.id}?per_page=${perPageSetting.value}`,
 )
+const md = markdownit({
+  html: false,
+  linkify: true,
+  typographer: true,
+})
+  .use(emoji /* , options */)
+  .use(markdown_it_checkbox)
 
 const scrollToBottom = () => {
   nextTick(() => {
@@ -232,6 +261,11 @@ const scrollToBottom = () => {
       }
     }, 100)
   })
+}
+
+function focusInput() {
+  isFocused.value = true
+  nextTick(() => editor.value?.focus())
 }
 
 const connectChatSocket = () => {
@@ -293,7 +327,7 @@ const formatDate = (date) => {
 }
 
 const CalculateMessageActions = (post) => {
-  if (post.creator.id == currentUserId || userVerified.value) {
+  if (post.creator.id == currentUserId || useAuthStore().isModerator) {
     SelectedPostActions.value = [
       {
         name: 'Ответить...',
@@ -327,7 +361,7 @@ const CalculateMessageActions = (post) => {
 }
 
 const setDoubleContext = (post) => {
-  if (post.creator.id === currentUserId || userVerified.value) {
+  if (post.creator.id === currentUserId || useAuthStore().isModerator) {
     messageActions.value = [
       {
         name: 'Ответить...',
@@ -374,26 +408,8 @@ const setDoubleContext = (post) => {
   contextActionsStore.setDoubleAction(messageActions)
 }
 
-const adminCheck = async () => {
-  try {
-    const response = await fetch(useDevStore().host + '/admin/check', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${authStore.token}`,
-      },
-    })
-    const data = await response.json()
-    console.log(data.status)
-
-    if (data.status === '200') {
-      userVerified.value = true
-    }
-  } catch (error) {
-    console.error('Ошибка при проверке администратора:', error)
-  }
-}
-
 const createPost = async () => {
+  isLoading.value = true
   if (!newPost.value.trim()) return
 
   try {
@@ -401,7 +417,7 @@ const createPost = async () => {
       author: {
         id: currentUserId.value,
         name: 'Текущий пользователь',
-        avatar: './src/assets/users/default.png',
+        avatar: '/placeholders/users/default.png',
       },
       message_id: ReplyPost.value.id,
       text: newPost.value,
@@ -424,12 +440,13 @@ const createPost = async () => {
     newPost.value = ''
     ReplyPost.value = ''
   } catch (error) {
-    notificationStore.addNotification({
-      type: 'Error',
-      message: 'При отправки сообщения произошла ошибка',
-    })
+    notificationStore.addNotification(
+      'Error',
+      'При отправки сообщения произошла ошибка',
+    )
     console.error('Ошибка при создании поста:', error)
   }
+  isLoading.value = false
 }
 
 const fetchPosts = async () => {
@@ -481,7 +498,7 @@ const load = async ({ done }) => {
 }
 
 const editPost = (post) => {
-  if (post.creator.id == authStore.user_id) {
+  if (post.creator.id == authStore.user_id || authStore.isAdmin) {
     EditPost.value = post
     showModal.value = true
   } else {
@@ -490,8 +507,8 @@ const editPost = (post) => {
 }
 
 const deletePost = async (post) => {
-  if (post.creator.id != authStore.user_id && !userVerified.value) {
-    console.log(userVerified.value)
+  if (post.creator.id != authStore.user_id && useAuthStore().isModerator) {
+    console.log(useAuthStore().isModerator)
     console.log('no access')
     return null
   }
@@ -551,6 +568,10 @@ const cancelReply = () => {
   ReplyPost.value = '' // Сбрасываем ответ на пост
 }
 
+const renderedMarkdown = computed(() =>
+  newPost.value.trim() ? md.render(newPost.value) : '<i>Нажмите, чтобы начать писать...</i>',
+)
+
 onMounted(async () => {
   setTimeout(() => {
     if (!loaded.value) {
@@ -571,7 +592,6 @@ onMounted(async () => {
   }, 20000)
   await fetchPosts()
   connectChatSocket() // Only call connectChatSocket once
-  adminCheck()
 })
 
 onUnmounted(() => {
@@ -596,7 +616,7 @@ onUnmounted(() => {
   padding: 15px;
   border-radius: 8px;
   overflow-y: scroll;
-  height: 100vh;
+  height: 70vh;
 }
 
 .message {
@@ -730,7 +750,7 @@ button:disabled {
 }
 
 .modal-content {
-  background: white;
+  background: linear-gradient(45deg, rgba(20, 0, 0, 0.7), rgba(0, 0, 0));
   padding: 20px;
   border-radius: 8px;
   width: 400px;
@@ -891,7 +911,7 @@ button:disabled {
 .reply-creator-text {
   color: #ccc;
   font-style: italic;
-  max-width: 400px;
+  width: -webkit-fill-available;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -936,5 +956,134 @@ button:disabled {
 
 :deep(.v-counter) {
   color: #a9a9a9;
+}
+
+.markdown-preview {
+  background-color: #1e1e1e;
+  color: #e0e0e0;
+  min-height: 120px;
+  border-radius: 8px;
+  overflow-wrap: break-word;
+  transition: all 0.2s ease-in-out;
+}
+
+.markdown-preview :deep(h1) {
+  font-size: 2.25rem;
+  border-bottom: 2px solid #444;
+  padding-bottom: 0.3em;
+}
+.markdown-preview :deep(h2) {
+  font-size: 1.75rem;
+  border-bottom: 1px solid #444;
+  padding-bottom: 0.2em;
+}
+.markdown-preview :deep(h3) {
+  font-size: 1.5rem;
+}
+.markdown-preview :deep(h4) {
+  font-size: 1.25rem;
+}
+.markdown-preview :deep(h5) {
+  font-size: 1.125rem;
+}
+.markdown-preview :deep(h6) {
+  font-size: 1rem;
+  color: #aaa;
+}
+
+.markdown-preview :deep(p) {
+  margin-bottom: 1em;
+}
+
+.markdown-preview :deep(strong) {
+  font-weight: bold;
+  color: #fff;
+}
+
+.markdown-preview :deep(em) {
+  font-style: italic;
+  color: #ccc;
+}
+
+.markdown-preview :deep(s) {
+  text-decoration: line-through;
+  color: #888;
+}
+
+.markdown-preview :deep(blockquote) {
+  border-left: 4px solid #4caf50;
+  background: #2a2a2a;
+  padding: 0.5em 1em;
+  margin: 1em 0;
+  color: #a0e0a0;
+  font-style: italic;
+}
+
+.markdown-preview :deep(ul),
+.markdown-preview :deep(ol) {
+  padding-left: 1.5em;
+  margin-bottom: 1em;
+}
+
+.markdown-preview :deep(li) {
+  margin-bottom: 0.5em;
+}
+
+.markdown-preview :deep(li input[type='checkbox']) {
+  margin-right: 0.5em;
+}
+
+.markdown-preview :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1.5em;
+}
+
+.markdown-preview :deep(th),
+.markdown-preview :deep(td) {
+  border: 1px solid #444;
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.markdown-preview :deep(th) {
+  background: #333;
+  color: #fff;
+}
+
+.markdown-preview :deep(td) {
+  background: #2a2a2a;
+  color: #ccc;
+}
+
+.markdown-preview :deep(img) {
+  max-width: 100%;
+  border-radius: 8px;
+  margin: 1em 0;
+}
+
+.markdown-preview :deep(a) {
+  color: #4dabf7;
+  text-decoration: underline;
+}
+
+.markdown-preview :deep(code) {
+  background: #2d2d2d;
+  color: #ffcb6b;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: 'Fira Code', monospace;
+  font-size: 0.95em;
+}
+
+.markdown-preview :deep(pre code) {
+  display: block;
+  background: #2a2a2a;
+  color: #fff;
+  padding: 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: pre;
+  font-size: 0.95em;
 }
 </style>

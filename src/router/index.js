@@ -9,14 +9,39 @@ const router = createRouter({
       component: () => import('../views/NewsPage.vue'),
     },
     {
-      path: '/404',
-      name: '404',
-      component: () => import('../views/errors/Error-404.vue'),
+      path: '/news',
+      name: 'newsCreator',
+      component: () => import('../views/NewsCreator.vue'),
     },
     {
-      path: '/423',
-      name: '423',
-      component: () => import('../views/errors/Error-423.vue'),
+      path: '/error',
+      children:[
+        {
+          path: '401',
+          name: '401',
+          component: () => import('../views/errors/Error-401.vue'),
+        },
+        {
+          path: '403',
+          name: '403',
+          component: () => import('../views/errors/Error-403.vue'),
+        },
+        {
+          path: '404',
+          name: '404',
+          component: () => import('../views/errors/Error-404.vue'),
+        },
+        {
+          path: '410',
+          name: '410',
+          component: () => import('../views/errors/Error-410.vue'),
+        },
+        {
+          path: '423',
+          name: '423',
+          component: () => import('../views/errors/Error-423.vue'),
+        },
+      ],
     },
     {
       path: '/registration',
@@ -32,7 +57,7 @@ const router = createRouter({
       path: '/profile/:id',
       alias: '/profile',
       name: 'profile',
-      component: () => import('../views/profile.vue'),
+      component: () => import('../views/UserProfile.vue'),
     },
     // {
     //   path: '/forum/:id',

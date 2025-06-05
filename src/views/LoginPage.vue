@@ -1,5 +1,5 @@
 <template>
-  <v-parallax src="/src/assets/authback.gif" class="full-height">
+  <v-parallax src="/placeholders/authback.gif" class="full-height">
     <v-container class="d-flex align-center justify-center">
       <v-card class="pa-6" elevation="10">
         <v-card-title class="text-h5 text-center">Войти</v-card-title>
@@ -24,14 +24,9 @@
               :error-messages="passwordErr"
             ></v-text-field>
 
-            <v-btn
-              type="submit"
-              color="primary"
-              block
-              :loading="isLoading"
-            >Войти</v-btn>
+            <v-btn type="submit" color="primary" block :loading="isLoading">Войти</v-btn>
           </v-form>
-          <RouterLink :to="{ name: 'registration'}">Нет аккаунта?</RouterLink>
+          <RouterLink :to="{ name: 'registration' }">Нет аккаунта?</RouterLink>
           <v-card
             append-icon="mdi-arrow-right"
             v-if="verifyData"
@@ -46,7 +41,7 @@
                   class="mx-auto"
                   height="300"
                   max-width="500"
-                  :src="verifyData.avatar?.path ?? '/src/assets/users/default.png'"
+                  :src="verifyData.avatar?.path ?? '/placeholders/users/default.png'"
                 >
                   <template v-slot:placeholder>
                     <div class="d-flex align-center justify-center fill-height">
@@ -57,7 +52,7 @@
                     </div>
                   </template>
                   <template v-slot:error>
-                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                   </template>
                 </v-img>
               </v-avatar>
@@ -88,12 +83,12 @@ const verifyData = ref(null)
 const router = useRouter()
 const authStore = useAuthStore()
 
-if (useAuthStore().ask_verify){
+if (useAuthStore().ask_verify) {
   verifyID.value = useAuthStore().ask_verify
 
   getUserInfo()
 
-  async function getUserInfo(){
+  async function getUserInfo() {
     const response = await fetch(`${useDevStore().host}/users/${useAuthStore().ask_verify}`, {
       headers: {
         'Content-Type': 'application/json',
@@ -152,7 +147,10 @@ const handleLogin = async () => {
       router.push('/forum')
     }
   } catch (error) {
-    useNotificationsStore().addNotification({type: 'Error', message: 'Произошла ошибка попробуйте в следующий раз'})
+    useNotificationsStore().addNotification(
+      'Error',
+      'Произошла ошибка попробуйте в следующий раз',
+    )
     mainerr.value.err = 'Произошла ошибка попробуйте в следующий раз'
     console.error('Login error:', error)
   } finally {
@@ -170,7 +168,7 @@ const handleLogin = async () => {
   height: 100%;
 }
 
-:deep(.v-card){
+:deep(.v-card) {
   width: 40vw;
   height: fit-content;
   backdrop-filter: blur(8px);
@@ -180,14 +178,16 @@ const handleLogin = async () => {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-:deep(.v-input){
+:deep(.v-input) {
   margin-bottom: 2vh;
 }
 
 .login-variant {
   cursor: pointer;
   margin-top: 3vh;
-  transition: transform 0.3s ease-in-out, box-shadow 0.3s ease-in-out;
+  transition:
+    transform 0.3s ease-in-out,
+    box-shadow 0.3s ease-in-out;
 }
 
 .login-variant:hover {

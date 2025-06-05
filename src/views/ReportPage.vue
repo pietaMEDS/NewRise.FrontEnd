@@ -12,7 +12,7 @@ const text = ref(null)
 const router = useRouter()
 
 onMounted(async () => {
-  if (authStore.isAuthenticated()) {
+  if (authStore.token) {
     const response = await fetch(`${useDevStore().host}/users/${authStore.user_id}`, {
       headers: {
         Authorization: `Bearer ${authStore.token}`,

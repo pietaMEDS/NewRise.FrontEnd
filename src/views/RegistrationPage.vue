@@ -26,27 +26,26 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 const loginRule = [
-  value => !!value || 'Логин обязателен',
-  value => (value && value.length >= 3) || 'Минимум 3 символа',
+  (value) => !!value || 'Логин обязателен',
+  (value) => (value && value.length >= 3) || 'Минимум 3 символа',
 ]
 const emailRule = [
-    value => !!value || "Email обязателен",
-    value => {
-      const pattern = /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
-      return pattern.test(value) || 'Введите корректный email адрес'
-    },
+  (value) => !!value || 'Email обязателен',
+  (value) => {
+    const pattern =
+      /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
+    return pattern.test(value) || 'Введите корректный email адрес'
+  },
 ]
 const passwordRule = [
-    value => !!value || "Пароль обязателен",
-    value => (value && value.length >= 6) || 'Минимум 6 символа',
+  (value) => !!value || 'Пароль обязателен',
+  (value) => (value && value.length >= 6) || 'Минимум 6 символа',
 ]
 const retryRule = [
-    value => !!value || "Обязательное поле",
-    value => value == password.value || "Пароли не совпадают"
+  (value) => !!value || 'Обязательное поле',
+  (value) => value == password.value || 'Пароли не совпадают',
 ]
-const termRule = [
-  value => value || 'Необходимо принять условия использования',
-]
+const termRule = [(value) => value || 'Необходимо принять условия использования']
 
 const validateForm = () => {
   let isValid = true
@@ -96,7 +95,7 @@ const handleSubmit = async (e) => {
 
   if (!validateForm()) {
     isInputLoading.value = true
-    setTimeout( () => {
+    setTimeout(() => {
       isInputLoading.value = false
       loginErr.value = []
       emailErr.value = []
@@ -146,7 +145,7 @@ const handleSubmit = async (e) => {
 </script>
 
 <template>
-  <v-parallax src="/src/assets/authback.gif" class="full-height">
+  <v-parallax src="/placeholders/authback.gif" class="full-height">
     <v-container class="d-flex align-center justify-center">
       <v-card class="pa-6" elevation="10">
         <v-card-title class="text-h5 text-center">Регистрация</v-card-title>
@@ -201,18 +200,18 @@ const handleSubmit = async (e) => {
               :loading="isInputLoading && retryPasswordErr.length > 0"
             ></v-text-field>
 
-            <v-checkbox v-model="terms" :rules="termRule" color="primary" :loading="isInputLoading && termErr.length > 0">
+            <v-checkbox
+              v-model="terms"
+              :rules="termRule"
+              color="primary"
+              :loading="isInputLoading && termErr.length > 0"
+            >
               <template v-slot:label>
                 <div>
                   Я соглашаюсь с
                   <v-tooltip location="bottom">
                     <template v-slot:activator="{ props }">
-                      <a
-                        href="/404"
-                        target="_blank"
-                        v-bind="props"
-                        @click.stop
-                      >
+                      <a href="/404" target="_blank" v-bind="props" @click.stop>
                         Условиями использования
                       </a>
                     </template>
@@ -229,13 +228,13 @@ const handleSubmit = async (e) => {
               size="large"
               rounded="xs"
               :loading="isLoading"
-            >Зарегестрироватся</v-btn>
+              >Зарегестрироватся</v-btn
+            >
           </v-form>
         </v-card-text>
       </v-card>
     </v-container>
   </v-parallax>
-
 </template>
 
 <style scoped>
@@ -247,7 +246,7 @@ const handleSubmit = async (e) => {
   height: 100%;
 }
 
-:deep(.v-card){
+:deep(.v-card) {
   width: 40vw;
   height: fit-content;
   backdrop-filter: blur(8px);
@@ -257,7 +256,7 @@ const handleSubmit = async (e) => {
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-:deep(.v-input){
+:deep(.v-input) {
   margin-bottom: 2vh;
 }
 </style>

@@ -10,7 +10,7 @@
       <div class="section" v-for="theme in themes" :key="theme.id">
         <div class="section-title">{{ theme.name }}</div>
         <div class="section-subtitle">{{ theme.desc }}</div>
-        <div class="pag">
+        <div class="pag" v-if="themeInfo[theme.id]">
           <v-pagination
             @click="fetchForumPage(theme)"
             v-model="themeInfo[theme.id].current_page"
@@ -46,7 +46,7 @@
                   class="mx-auto"
                   height="300"
                   max-width="500"
-                  :src="forum.creator.avatar?.path ?? '/src/assets/users/default.png'"
+                  :src="forum.creator.avatar?.path ?? '/placeholders/users/default.png'"
                 >
                   <template v-slot:placeholder>
                     <div class="d-flex align-center justify-center fill-height">
@@ -57,7 +57,7 @@
                     </div>
                   </template>
                   <template v-slot:error>
-                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                   </template>
                 </v-img>
               </v-avatar>
@@ -75,7 +75,66 @@
               <span><i class="bi bi-gear"></i></span>
             </td>
           </tr>
+          <tr v-if="loaded && useAuthStore().isAuthenticated()">
+            <td style="text-align: center">
+              <v-btn @click="openForumCreator(theme.id)" class="create-theme-btn" prepend-icon="mdi-plus">Создать обсуждение</v-btn>
+            </td>
+          </tr>
         </table>
+      </div>
+    </div>
+
+    <div v-if="isOpenForumCreator" class="modal-overlay">
+      <div class="modal-content" @click.stop>
+        <h3>Создать обсуждение</h3>
+        <v-text-field
+          label="Название"
+          v-model="forumName"
+          :loading="isForumCreationLoading"
+        ></v-text-field>
+        <v-text-field
+          label="Описание"
+          v-model="forumDescription"
+          :loading="isForumCreationLoading"
+        ></v-text-field>
+
+        <v-row>
+          <v-col>
+            <v-btn @click="CreateForum" :loading="isForumCreationLoading">Создать</v-btn>
+          </v-col>
+          <v-col>
+            <v-btn @click="isOpenForumCreator = false" :loading="isForumCreationLoading"
+            >Закрыть</v-btn
+            >
+          </v-col>
+        </v-row>
+      </div>
+    </div>
+
+    <div v-if="isOpenThemeCreator" class="modal-overlay">
+      <div class="modal-content" @click.stop>
+        <h3>Создать тему</h3>
+        <v-text-field
+          label="Название"
+          v-model="themeName"
+          :loading="isThemeCreationLoading"
+        ></v-text-field>
+        <v-text-field
+          label="Описание"
+          v-model="themeDescription"
+          :loading="isThemeCreationLoading"
+        ></v-text-field>
+
+        <v-row>
+          <v-col>
+            <v-btn @click="CreateTheme" :loading="isThemeCreationLoading">Создать</v-btn>
+          </v-col>
+          <v-col>
+            <v-btn @click="isOpenThemeCreator = false" :loading="isThemeCreationLoading"
+              >Закрыть</v-btn
+            >
+          </v-col>
+        </v-row>
       </div>
     </div>
 
@@ -83,9 +142,14 @@
       <p>Пока нет созданных тем</p>
     </div>
 
-    <button v-if="loaded && isAdmin" class="create-theme-btn" @click="showCreateThemeModal">
-      <i class="fas fa-plus"></i> Создать тему
-    </button>
+    <v-btn
+      v-if="loaded && useAuthStore().isAdmin"
+      class="create-theme-btn"
+      @click="isOpenThemeCreator = true"
+      prepend-icon="mdi-plus"
+    >
+      Создать тему
+    </v-btn>
   </div>
 </template>
 
@@ -93,14 +157,24 @@
 import { useDevStore } from '@/stores/dev'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth.js'
+import { useNotificationsStore } from '@/stores/pushNotifications.js'
 
 const router = useRouter()
 const loaded = ref(false)
 const themes = ref([])
 const forums = ref([])
-const isAdmin = ref(false) // TODO: Implement admin check from auth store
 const refreshInterval = ref(null)
 const themeInfo = ref([])
+const isOpenThemeCreator = ref(false)
+const themeDescription = ref(null)
+const themeName = ref(null)
+const isThemeCreationLoading = ref(false)
+const isForumCreationLoading = ref(false)
+const isOpenForumCreator = ref(false)
+const forumName = ref(null)
+const forumDescription = ref(null)
+const forumThemeId = ref(null)
 
 const formatDate = (date) => {
   return new Date(date).toLocaleString('ru-RU', {
@@ -116,9 +190,76 @@ const navigateToTheme = (chatID) => {
   router.push(`/forum/chat/${chatID}`)
 }
 
-const showCreateThemeModal = () => {
-  // TODO: Implement theme creation modal
-  console.log('Show create theme modal')
+const openForumCreator = (theme_id) => {
+  forumThemeId.value = theme_id
+  isOpenForumCreator.value = true
+}
+
+const CreateTheme = async () => {
+  isThemeCreationLoading.value = true
+  try {
+    const response = await fetch(`${useDevStore().host}/themes`, {
+      method: 'POST',
+      mode: 'cors',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${useAuthStore().token}`,
+      },
+      body: JSON.stringify({
+        name: themeName.value,
+        description: themeDescription.value,
+      }),
+    })
+
+    let data = await response.json()
+    await fetchThemes().then(() => {
+      fetchFirstForums()
+    })
+    isThemeCreationLoading.value = false
+    isOpenThemeCreator.value = false
+  } catch (error) {
+    console.log(error)
+    useNotificationsStore().addNotification(
+      'Error',
+      'Произошла ошибка при создании темы',
+    )
+    isThemeCreationLoading.value = false
+    isOpenThemeCreator.value = false
+  }
+}
+
+const CreateForum = async () => {
+  isForumCreationLoading.value = true
+  try {
+    const response = await fetch(`${useDevStore().host}/forums/create`, {
+      method: 'POST',
+      mode: 'cors',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${useAuthStore().token}`,
+      },
+      body: JSON.stringify({
+        name: forumName.value,
+        description: forumDescription.value,
+        theme_id: forumThemeId.value,
+      }),
+    })
+
+    let data = await response.json()
+    await fetchThemes().then(() => {
+      fetchFirstForums()
+    })
+    isForumCreationLoading.value = false
+    isOpenForumCreator.value = false
+  } catch (error) {
+    console.log(error)
+    useNotificationsStore().addNotification(
+      'Error',
+      'Произошла ошибка при создании обсуждения',
+    )
+    isForumCreationLoading.value = false
+    isOpenForumCreator.value = false
+  }
 }
 
 const fetchThemes = async () => {
@@ -214,27 +355,6 @@ onUnmounted(() => {
   border-top: 4px solid #3498db;
   border-radius: 50%;
   animation: spin 1s linear infinite;
-}
-
-.create-theme-btn {
-  position: fixed;
-  bottom: 30px;
-  right: 30px;
-  padding: 15px 30px;
-  background-color: #3498db;
-  color: white;
-  border: none;
-  border-radius: 25px;
-  font-size: 1.1em;
-  cursor: pointer;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  transition: all 0.3s ease;
-}
-
-.create-theme-btn:hover {
-  background-color: #2980b9;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
 }
 
 .no-themes {
@@ -333,5 +453,26 @@ th {
 .pag-sort {
   display: flex;
   justify-content: center;
+}
+
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background: linear-gradient(45deg, rgba(20, 0, 0, 0.8), rgba(0, 0, 0));
+  padding: 20px;
+  border-radius: 8px;
+  width: 400px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
 </style>

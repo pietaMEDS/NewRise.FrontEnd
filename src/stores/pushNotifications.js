@@ -7,9 +7,9 @@ export const useNotificationsStore = defineStore('NotificationsFunction', {
   }),
 
   actions: {
-    addNotification(data) {
+    addNotification(type, payload) {
       let newNotificationIndex = this.Notifications.length
-      this.Notifications.push(data)
+      this.Notifications.push({type, 'message': payload})
       setTimeout(() => {
         this.Notifications[newNotificationIndex] = null
       }, 10000)

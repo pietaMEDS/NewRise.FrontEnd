@@ -4,12 +4,15 @@ import { useRouter } from 'vue-router'
 
 export const useDevStore = defineStore('devStore', {
   state: () => ({
-    dev: true,
+    dev: false,
 
-    version: 'IN DEV',
+    pusherCluster: 'eu',
+    pusherKey: 'c99fad2f51f6408f6964',
+
+    version: 'Release_0.6',
     viewVersion: null,
 
-    host: '*/api',
+    host: 'http://127.0.0.1:8000/api',
   }),
   actions: {
     async getVersionInfo() {
@@ -24,27 +27,24 @@ export const useDevStore = defineStore('devStore', {
       if (data.status === 'ok' || data.status === 'update_required') {
         this.viewVersion = data.version_info.name
         if (data.status === 'update_required') {
-          useNotificationsStore().addNotification({
-            type: 'Info',
-            message: data.message,
-          })
+          useNotificationsStore().addNotification('Info', data.message)
         }
       } else if (data.status === 'error') {
         switch (data.ERR_CODE) {
           case 'NOT_FOUND':
-            useNotificationsStore().addNotification({
-              type: 'Error',
-              message: 'Need Initialize version before use',
-            })
+            useNotificationsStore().addNotification(
+              'Error',
+              'Need Initialize version before use',
+            )
             this.viewVersion = `NotIndexed | ${rawVersion}`
             break
           case 'NO_ACCESS': {
             console.log(`NO_ACCESS Redirect here`)
             this.viewVersion = data.version_info.name
-            useNotificationsStore().addNotification({
-              type: 'Error',
-              message: data.message,
-            })
+            useNotificationsStore().addNotification(
+              'Error',
+              data.message,
+            )
             break
           }
         }

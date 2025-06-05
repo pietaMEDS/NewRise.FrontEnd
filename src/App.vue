@@ -1,7 +1,7 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
 import { useAuthStore } from './stores/auth'
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import {ref, onMounted, onBeforeUnmount, watch, computed} from 'vue'
 import { useContextAditionsActionsStore } from './stores/contextFunctions'
 import { useNotificationsStore } from '@/stores/pushNotifications.js'
 import { useDevStore } from '@/stores/dev.js'
@@ -10,11 +10,12 @@ import { ClientJS } from 'clientjs'
 import { useRoute } from 'vue-router'
 import router from './router'
 import FingerprintJS from '@fingerprintjs/fingerprintjs'
+import { useTheme } from 'vuetify'
+import {usePusherStore} from "@/stores/pusher.js";
 
 const isNoMoreTrust = ref(false)
-const userData = ref(null)
 const notifications = ref([])
-const isDialogOpen = ref(false);
+const isDialogOpen = ref(false)
 const trustedUserData = ref(null)
 const client = new ClientJS()
 const fpPromise = FingerprintJS.load()
@@ -24,9 +25,26 @@ const notificationsStore = useNotificationsStore()
 const contextmenu = ref(false)
 const socket = ref(null)
 const channel = ref(null)
-const userDropItems = ref([])
 let connectNotifySocket = null
-let startTime = Date.now();
+const isSettingModalShowed = ref(false)
+const selectedTheme = ref('dark')
+const theme = useTheme()
+const userDropItems = computed(() => [
+  { title: 'Профиль', pageName: '/profile', condition: true },
+  { title: 'Админ панель', pageName: '/admin', condition: useAuthStore().isAdmin },
+  { title: 'Выйти', pageName: '/', action: useAuthStore().clearToken, condition: true },
+])
+
+const themes = [
+  {
+    title: 'Тёмная',
+    value: 'dark',
+  },
+  {
+    title: 'Светлая',
+    value: 'light',
+  },
+]
 const contextMenuFunctional = [
   // {
   //   name: 'Action1',
@@ -43,16 +61,34 @@ const contextMenuFunctional = [
 ]
 const contextMenuPosition = ref({ x: 0, y: 0 })
 
-watch(trustedUserData, (newValue) => {
-  if (!isNoMoreTrust.value) {
-    isDialogOpen.value = !!newValue;
-  }
-}, { immediate: true });
+watch(
+  trustedUserData,
+  (newValue) => {
+    if (!isNoMoreTrust.value) {
+      isDialogOpen.value = !!newValue
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  selectedTheme,
+  (newTheme) => {
+    theme.global.name.value = newTheme
+  },
+  { immediate: true },
+)
+
+watch(selectedTheme, (newTheme) => {
+  theme.global.name.value = newTheme
+  localStorage.setItem('site-theme', newTheme)
+  document.documentElement.setAttribute('data-theme', newTheme)
+})
 
 async function statInformationSent(path_to, path_from) {
   try {
-      const fp = await fpPromise
-      const visitor_Data = await fp.get()
+    const fp = await fpPromise
+    const visitor_Data = await fp.get()
     let response = await fetch(`${useDevStore().host}/access`, {
       method: 'POST',
       headers: {
@@ -76,10 +112,9 @@ async function statInformationSent(path_to, path_from) {
 
     console.log(data)
 
-    if (data.status == 'ask_verify'){
+    if (data.status == 'ask_verify') {
       useAuthStore().setVerifyID(data.user_id)
-    }
-    else if (data.status == 'trusted_user') {
+    } else if (data.status == 'trusted_user') {
       trustedUserData.value = data.data
     }
   } catch (e) {
@@ -93,50 +128,38 @@ router.afterEach((to, from) => {
 
 authStore.getTokenFromSession()
 
-// document.addEventListener(
-//   'contextmenu',
-//   function (e) {
-//     e.preventDefault()
-//     const rect = document.body.getBoundingClientRect()
-//     const x = Math.max(rect.left, Math.min(e.clientX, rect.right / 1.1))
-//     const y = Math.min(e.clientY - rect.top, rect.bottom / 1.5 - rect.top)
-//     contextMenuPosition.value = { x, y }
-//     contextmenu.value = true
-//   },
-//   false,
-// )
-/************************
- * Открыть по готовности *
- ************************/
+document.addEventListener(
+  'contextmenu',
+  function (e) {
+    e.preventDefault()
+    const rect = document.body.getBoundingClientRect()
+    const x = Math.max(rect.left, Math.min(e.clientX, rect.right / 1.1))
+    const y = Math.min(e.clientY - rect.top, rect.bottom / 1.5 - rect.top)
+    contextMenuPosition.value = { x, y }
+    contextmenu.value = true
+  },
+  false,
+)
+
 const closeContextMenu = () => {
   contextmenu.value = false
   contextActionsStore.clearDoubleAction()
 }
 
-const getUserInfo = async () => {
-  const response = await fetch(`${useDevStore().host}/users/${useAuthStore().user_id}`, {
-    headers: {
-      Authorization: `Bearer ${authStore.token}`,
-    },
-  })
-  const data = await response.json()
-  userData.value = data.data
-}
-
-userDropItems.value = [
-  {title: 'Profile'},
-  {title: 'Joy?'},
-  {title: 'Settings'},
-]
-
 onMounted(() => {
+  usePusherStore().initPusher()
   document.addEventListener('click', closeContextMenu)
-  if (!useDevStore().viewVersion){
+  if (!useDevStore().viewVersion) {
     useDevStore().getVersionInfo()
   }
-  if (useAuthStore().isAuthenticated()){
+  if (useAuthStore().isAuthenticated()) {
     useAuthStore().setIsAdmin()
-    getUserInfo()
+    useAuthStore().updateUserInfo()
+  }
+  const savedTheme = localStorage.getItem('site-theme')
+  if (savedTheme && ['dark', 'light'].includes(savedTheme)) {
+    selectedTheme.value = savedTheme
+    theme.global.name.value = savedTheme
   }
 })
 
@@ -146,43 +169,20 @@ onBeforeUnmount(() => {
 
 authStore.setFingerprints({ main: client.getFingerprint(), custom: client.getCustomFingerprint() })
 
-socket.value = new Pusher('c99fad2f51f6408f6964', {
-  cluster: 'eu',
-  encrypted: true,
-})
-
-channel.value = socket.value.subscribe(`user-Notifier-${authStore.fingerprint}`)
-
-channel.value.bind('notify', (data) => {
-  notificationsStore.addNotification({ type: data.type, message: data.message })
-})
-
-socket.value.connection.bind('connected', () => {
-  console.log(`Notifier connected`)
-})
-
-socket.value.connection.bind('disconnected', () => {
-  console.log(`Notifier disconnected`)
-})
-
-socket.value.connection.bind('error', (error) => {
-  console.error('Notifier connection error:', error)
-})
-
 window.addEventListener('offline', () =>
-  useNotificationsStore().addNotification({
-    type: 'Error',
-    message: 'No internet connection. Please check your connection and try again.',
-  }),
+  useNotificationsStore().addNotification(
+    'Error',
+    'No internet connection. Please check your connection and try again.',
+  ),
 )
 </script>
 
 <template>
-  <v-app>
-  <head>
-    meta
-  </head>
-  <div id="wip">WIP | Version: {{ useDevStore().viewVersion }}</div>
+  <v-app :class="theme.global.name.value === 'dark' ? 'theme--dark' : 'theme--light'">
+    <head>
+      meta
+    </head>
+    <div v-if="useDevStore().dev" id="wip">WIP | Version: {{ useDevStore().viewVersion }}</div>
 
     <v-app-bar elevation="4" color="#1e1e1e" density="comfortable">
       <v-container class="d-flex align-center justify-space-between">
@@ -198,34 +198,31 @@ window.addEventListener('offline', () =>
 
         <div v-if="authStore.isAuthenticated()" class="d-flex align-center">
           <v-menu activator="parent">
-            <v-list>
-              <v-list-item
-                v-for="(item, index) in userDropItems"
-                :key="index"
-                :value="index"
-              >
-                <v-list-item-title>{{ item.title }}</v-list-item-title>
-              </v-list-item>
+            <v-list class="header-list">
+              <template v-for="(item, index) in userDropItems">
+                <RouterLink @click="item.action" :to="item.pageName" v-if="item.condition">
+                  <v-list-item :key="index" :value="index">
+                    <v-list-item-title>{{ item.title }}</v-list-item-title>
+                  </v-list-item>
+                </RouterLink>
+              </template>
             </v-list>
           </v-menu>
-          <span class="mr-2">{{ userData?.name || 'Гость' }}</span>
+          <span class="mr-2">{{ useAuthStore().userData?.name || 'Гость' }}</span>
           <v-avatar size="40">
             <v-img
               class="mx-auto"
               height="300"
               max-width="500"
-              :src="userData?.avatar?.path ?? '/src/assets/users/default.png'"
+              :src="useAuthStore().userData?.avatar?.path ?? '/placeholders/users/default.png'"
             >
               <template v-slot:placeholder>
                 <div class="d-flex align-center justify-center fill-height">
-                  <v-progress-circular
-                    color="grey-lighten-4"
-                    indeterminate
-                  ></v-progress-circular>
+                  <v-progress-circular color="grey-lighten-4" indeterminate></v-progress-circular>
                 </div>
               </template>
               <template v-slot:error>
-                <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
               </template>
             </v-img>
           </v-avatar>
@@ -234,6 +231,7 @@ window.addEventListener('offline', () =>
         <RouterLink v-else :to="{ name: 'login' }">
           <v-btn variant="outlined" color="white">Войти</v-btn>
         </RouterLink>
+        <v-btn @click="isSettingModalShowed = true" icon="mdi-cog" variant="plain"></v-btn>
       </v-container>
     </v-app-bar>
 
@@ -251,99 +249,118 @@ window.addEventListener('offline', () =>
               class="mx-auto"
               height="300"
               max-width="500"
-              :src="trustedUserData.avatar?.path ?? '/src/assets/users/default.png'"
+              :src="trustedUserData.avatar?.path ?? '/placeholders/users/default.png'"
             >
               <template v-slot:placeholder>
                 <div class="d-flex align-center justify-center fill-height">
-                  <v-progress-circular
-                    color="grey-lighten-4"
-                    indeterminate
-                  ></v-progress-circular>
+                  <v-progress-circular color="grey-lighten-4" indeterminate></v-progress-circular>
                 </div>
               </template>
               <template v-slot:error>
-                <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
               </template>
             </v-img>
           </v-avatar>
         </template>
       </v-card>
-      <hr>
+      <hr />
       <div class="d-flex align-center justify-space-between">
-      <v-btn
-      color="error"
-      @click="isNoMoreTrust = true; isDialogOpen = false">
-        Больше не предлагать
-      </v-btn>
         <v-btn
-          color="primary"
+          color="error"
+          @click="
+            isNoMoreTrust = true;
+            isDialogOpen = false;
+          "
         >
-          Войти
+          Больше не предлагать
         </v-btn>
+        <v-btn color="primary"> Войти </v-btn>
       </div>
     </v-dialog>
 
-  <div @contextmenu.prevent="contextmenu = true">
-    <RouterView />
-  </div>
+    <div @contextmenu.prevent="contextmenu = true">
+      <RouterView />
+    </div>
 
-  <div class="notify-windows">
-    <template v-for="(item, index) in notificationsStore.Notifications" :key="index">
-      <v-alert
-        v-if="item"
-        closable
-        :title="item.title || item.type"
-        :text="item.message"
-        :type="item.type.toLowerCase()"
-        variant="tonal"
-      ></v-alert>
-    </template>
-  </div>
+    <div class="notify-windows">
+      <template v-for="(item, index) in notificationsStore.Notifications" :key="index">
+        <v-alert
+          v-if="item"
+          closable
+          :title="item.title || item.type"
+          :text="item.message"
+          :type="item.type.toLowerCase()"
+          variant="tonal"
+        ></v-alert>
+      </template>
+    </div>
 
-  <div
-    v-if="contextmenu"
-    class="context-menu"
-    tabindex="0"
-    :style="{ top: contextMenuPosition.y + 'px', left: contextMenuPosition.x + 'px' }"
-  >
-    <ul>
-      <li
-        v-for="(contextAction, contextActionIndex) in contextMenuFunctional"
-        :key="contextActionIndex"
-        @click="contextAction.action"
-      >
-        {{ contextAction.name }}
-      </li>
-      <hr v-if="contextActionsStore.actions" />
-      <div v-if="contextActionsStore.actions">
+    <div
+      v-if="contextmenu"
+      class="context-menu"
+      tabindex="0"
+      :style="{ top: contextMenuPosition.y + 'px', left: contextMenuPosition.x + 'px' }"
+    >
+      <ul>
         <li
-          v-for="(addAction, addActionIndex) in contextActionsStore.actions"
-          :key="addActionIndex"
-          @click="addAction.action"
+          v-for="(contextAction, contextActionIndex) in contextMenuFunctional"
+          :key="contextActionIndex"
+          @click="contextAction.action"
         >
-          {{ addAction.name }}
+          {{ contextAction.name }}
         </li>
-      </div>
+        <hr v-if="contextActionsStore.actions" />
+        <div v-if="contextActionsStore.actions">
+          <li
+            v-for="(addAction, addActionIndex) in contextActionsStore.actions"
+            :key="addActionIndex"
+            @click="addAction.action"
+          >
+            {{ addAction.name }}
+          </li>
+        </div>
 
-      <hr v-if="contextActionsStore.DoubleActions" />
-      <div v-if="contextActionsStore.DoubleActions">
-        <li
-          v-for="(addAction, addActionIndex) in contextActionsStore.DoubleActions"
-          :key="addActionIndex"
-          @click="addAction.action"
-        >
-          {{ addAction.name }}
-        </li>
-      </div>
-    </ul>
-  </div>
+        <hr v-if="contextActionsStore.DoubleActions" />
+        <div v-if="contextActionsStore.DoubleActions">
+          <li
+            v-for="(addAction, addActionIndex) in contextActionsStore.DoubleActions"
+            :key="addActionIndex"
+            @click="addAction.action"
+          >
+            {{ addAction.name }}
+          </li>
+        </div>
+      </ul>
+    </div>
+
+    <v-dialog v-model="isSettingModalShowed" max-width="400">
+      <v-card>
+        <v-card-title>Настройка сайта </v-card-title>
+        <v-divider></v-divider>
+        <v-card-text>
+          <v-select
+            v-model="selectedTheme"
+            label="Тема"
+            :items="themes"
+            item-title="title"
+            item-value="value"
+          >
+          </v-select>
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer></v-spacer>
+          <v-btn color="primary" text @click="isSettingModalShowed = false">Закрыть</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
   </v-app>
 </template>
 
 <style>
 body {
-  background-color: #121212;
-  color: #e0e0e0;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 body {
@@ -353,6 +370,22 @@ body {
   flex-direction: column;
   margin: 0;
   font-family: 'Roboto', sans-serif;
+}
+
+body {
+  transition:
+    background-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.theme--dark {
+  --bg-color: #121212;
+  --text-color: #e0e0e0;
+}
+
+.theme--light {
+  --bg-color: #ffffff;
+  --text-color: #121212;
 }
 
 /* Navigation styles */
@@ -442,8 +475,6 @@ body {
   border: rgb(5 0 0 / 77%) solid 3px;
 }
 
-
-
 .logo {
   font-size: 1.5rem;
   font-weight: bold;
@@ -491,5 +522,9 @@ body {
 
 a {
   color: unset;
+}
+
+.header-list a {
+  text-decoration: none;
 }
 </style>

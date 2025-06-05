@@ -10,6 +10,7 @@
     </nav>
     <div class="content">
       <table v-if="selectedTab.tabletabs">
+        <tbody>
         <tr>
           <td v-for="tabItem in selectedTab.tabletabs" v-bind:key="tabItem.id">
             {{ tabItem.name }}
@@ -22,6 +23,7 @@
           </td>
           <td class="actions-button">
             <v-btn
+              :loading="isLoading"
               density="comfortable"
               icon="mdi-shield-search"
               variant="tonal"
@@ -39,72 +41,10 @@
             <!--            </button>-->
           </td>
         </tr>
+        </tbody>
       </table>
       <div class="Statistic" v-else>
         <v-app class="d-flex flex-column pa-6" style="background: none">
-          <v-slide-y-transition group>
-            <div
-              v-for="section in sections"
-              :key="section.title"
-              class="stat-section"
-              :style="{
-                background: section.bg,
-                borderRadius: '16px',
-                padding: '16px',
-                marginBottom: '32px',
-                color: 'white',
-              }"
-            >
-              <v-card class="section-header" color="rgba(20, 20, 50, 0.7)" dark>
-                <v-card-text class="text-h5">{{ section.icon }} {{ section.title }}</v-card-text>
-              </v-card>
-
-              <div class="stat-table">
-                <template v-for="card in section.cards" :key="card.title">
-                  <v-hover v-slot="{ isHovering, props }">
-                    <v-card
-                      v-bind="props"
-                      :class="{ hovered: isHovering }"
-                      color="rgba(30, 30, 128, 0.85)"
-                      dark
-                      width="300"
-                      elevation="10"
-                    >
-                      <v-skeleton-loader
-                        v-if="loading"
-                        type="card"
-                        height="200"
-                        color="rgba(50,50,70,0.8)"
-                        boilerplate
-                      ></v-skeleton-loader>
-
-                      <template v-else>
-                        <v-card-text class="white--text">
-                          <v-sheet color="rgba(0, 0, 0, .12)">
-                            <v-sparkline
-                              :model-value="card.data"
-                              color="#4FC3F7"
-                              line-width="4"
-                              height="100"
-                              stroke-linecap="round"
-                            >
-                              <template v-slot:label="card">
-                                {{ card.value }}
-                              </template>
-                            </v-sparkline>
-                          </v-sheet>
-                        </v-card-text>
-
-                        <v-card-text class="text-h6 font-weight-thin white--text">
-                          {{ card.title }}
-                        </v-card-text>
-                      </template>
-                    </v-card>
-                  </v-hover>
-                </template>
-              </div>
-            </div>
-          </v-slide-y-transition>
         </v-app>
       </div>
     </div>
@@ -163,7 +103,7 @@
                   }}</strong></span
                 >
               </h5>
-              <v-btn color="black" elevation="3" icon @click="deleteData = null">
+              <v-btn :loading="isLoading" color="black" elevation="3" icon @click="deleteData = null">
                 <i class="bi bi-x-lg"></i>
               </v-btn>
             </v-app-bar>
@@ -182,7 +122,7 @@
                     class="mx-auto"
                     height="300"
                     max-width="500"
-                    :src="deleteData.avatar?.path ?? '/src/assets/users/default.png'"
+                    :src="deleteData.avatar?.path ?? '/placeholders/users/default.png'"
                   >
                     <template v-slot:placeholder>
                       <div class="d-flex align-center justify-center fill-height">
@@ -193,7 +133,7 @@
                       </div>
                     </template>
                     <template v-slot:error>
-                      <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                      <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                     </template>
                   </v-img>
                 </v-avatar>
@@ -330,13 +270,14 @@
             <h5 class="modal-title">
               <v-menu transition="slide-y-transition">
                 <template v-slot:activator="{ props }">
-                  <v-btn icon="mdi-menu" variant="text" v-bind="props"></v-btn>
+                  <v-btn :loading="isLoading" icon="mdi-menu" variant="text" v-bind="props"></v-btn>
                 </template>
 
                 <v-list>
                   <v-list-item>
                     <v-list-item-title>
                       <v-btn
+                        :loading="isLoading"
                         prepend-icon="mdi-magnify"
                         variant="text"
                         @click="SwitchToView(windowData)"
@@ -346,13 +287,14 @@
                     </v-list-item-title>
                     <v-divider></v-divider>
                     <v-list-item-title>
-                      <v-btn prepend-icon="mdi-square-edit-outline" variant="plain" disabled>
+                      <v-btn :loading="isLoading" prepend-icon="mdi-square-edit-outline" variant="plain" disabled>
                         Edit
                       </v-btn>
                     </v-list-item-title>
                     <v-divider></v-divider>
                     <v-list-item-title>
                       <v-btn
+                        :loading="isLoading"
                         prepend-icon="mdi-trash-can-outline"
                         variant="text"
                         @click="OpenDeleteModal(windowData)"
@@ -370,7 +312,7 @@
                 }}</strong></span
               >
             </h5>
-            <v-btn color="black" elevation="3" icon @click="editWindowsData[index] = null">
+            <v-btn :loading="isLoading" color="black" elevation="3" icon @click="editWindowsData[index] = null">
               <i class="bi bi-x-lg"></i>
             </v-btn>
           </v-app-bar>
@@ -389,7 +331,7 @@
                   class="mx-auto"
                   height="300"
                   max-width="500"
-                  :src="windowData.avatar?.path ?? '/src/assets/users/default.png'"
+                  :src="windowData.avatar?.path ?? '/placeholders/users/default.png'"
                 >
                   <template v-slot:placeholder>
                     <div class="d-flex align-center justify-center fill-height">
@@ -400,7 +342,7 @@
                     </div>
                   </template>
                   <template v-slot:error>
-                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                   </template>
                 </v-img>
               </v-avatar>
@@ -483,9 +425,10 @@
           </div>
           <div class="log-btn">
             <v-btn
+              :loading="isLoading"
               prepend-icon="mdi-table-edit"
               variant="outlined"
-              @click="openLogs(windowData.id)"
+              @click="SaveData(windowData)"
             >
               Save Changes
             </v-btn>
@@ -561,17 +504,18 @@
             <h5 class="modal-title">
               <v-menu transition="slide-y-transition">
                 <template v-slot:activator="{ props }">
-                  <v-btn icon="mdi-menu" variant="text" v-bind="props"></v-btn>
+                  <v-btn :loading="isLoading" icon="mdi-menu" variant="text" v-bind="props"></v-btn>
                 </template>
 
                 <v-list>
                   <v-list-item>
                     <v-list-item-title>
-                      <v-btn prepend-icon="mdi-magnify" variant="plain" disabled> View </v-btn>
+                      <v-btn :loading="isLoading" prepend-icon="mdi-magnify" variant="plain" disabled> View </v-btn>
                     </v-list-item-title>
                     <v-divider></v-divider>
                     <v-list-item-title>
                       <v-btn
+                        :loading="isLoading"
                         prepend-icon="mdi-square-edit-outline"
                         variant="text"
                         @click="OpenEditModal(windowData)"
@@ -582,6 +526,7 @@
                     <v-divider></v-divider>
                     <v-list-item-title>
                       <v-btn
+                        :loading="isLoading"
                         prepend-icon="mdi-trash-can-outline"
                         variant="text"
                         @click="OpenDeleteModal(windowData)"
@@ -599,7 +544,7 @@
                 }}</strong></span
               >
             </h5>
-            <v-btn color="black" elevation="3" icon @click="viewWindowsData[index] = null">
+            <v-btn :loading="isLoading" color="black" elevation="3" icon @click="viewWindowsData[index] = null">
               <i class="bi bi-x-lg"></i>
             </v-btn>
           </v-app-bar>
@@ -618,7 +563,7 @@
                   class="mx-auto"
                   height="300"
                   max-width="500"
-                  :src="windowData.avatar?.path ?? '/src/assets/users/default.png'"
+                  :src="windowData.avatar?.path ?? '/placeholders/users/default.png'"
                 >
                   <template v-slot:placeholder>
                     <div class="d-flex align-center justify-center fill-height">
@@ -629,7 +574,7 @@
                     </div>
                   </template>
                   <template v-slot:error>
-                    <v-img class="mx-auto" src="/src/assets/users/default.png"></v-img>
+                    <v-img class="mx-auto" src="/placeholders/users/default.png"></v-img>
                   </template>
                 </v-img>
               </v-avatar>
@@ -687,6 +632,7 @@
           </div>
           <div class="log-btn">
             <v-btn
+              :loading="isLoading"
               prepend-icon="mdi-archive-eye"
               variant="outlined"
               @click="openLogs(windowData.id)"
@@ -742,6 +688,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import { useDevStore } from '@/stores/dev'
 import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
+import {useNotificationsStore} from "@/stores/pushNotifications.js";
 
 const authStore = useAuthStore()
 const userVerified = ref(false)
@@ -759,6 +706,7 @@ const selectedImageView = ref()
 const deleteData = ref()
 const draggableEl = ref()
 const looptimerSearch = ref()
+const isLoading = ref(false)
 
 const tabs = [
   {
@@ -833,6 +781,32 @@ const windowToTop = (event) => {
   }
 }
 
+const SaveData = async (windowData) => {
+  isLoading.value = true
+  try {
+    const response = await fetch(`${useDevStore().host}/users/update/${windowData.id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authStore.token}`,
+      },
+      body: JSON.stringify({
+        email: windowData.email,
+        name: windowData.name,
+        progress: windowData.progress?.current_xp,
+        role: windowData.role,
+      })
+    })
+    await response.json()
+  }
+  catch (error) {
+    console.error(error)
+    useNotificationsStore().addNotification('Error', 'Произошла ошибка при сохранении данных')
+  }
+  isLoading.value = false
+}
+
 const GetResourceData = (item, tabItem) => {
   if (tabItem.resource.split('.').length == 1) {
     if (!item[tabItem.resource]) {
@@ -861,7 +835,7 @@ const SelectImageView = (avatar) => {
   if (avatar != null) {
     selectedImageView.value = avatar.path
   } else {
-    selectedImageView.value = '/src/assets/users/default.png'
+    selectedImageView.value = '/placeholders/users/default.png'
   }
 }
 

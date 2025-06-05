@@ -18,8 +18,28 @@ import router from './router'
 const app = createApp(App)
 
 const vuetify = createVuetify({
-  theme: {
+  themes: {
     defaultTheme: 'dark',
+    dark: {
+      dark: true,
+      colors: {
+        background: '#121212',
+        surface: '#1e1e1e',
+        primary: '#90caf9',
+        secondary: '#03dac6',
+        error: '#cf6679',
+      },
+    },
+    light: {
+      dark: false,
+      colors: {
+        background: '#ffffff',
+        surface: '#f5f5f5',
+        primary: '#1976d2',
+        secondary: '#03dac6',
+        error: '#b00020',
+      },
+    },
   },
   components: {
     ...components,

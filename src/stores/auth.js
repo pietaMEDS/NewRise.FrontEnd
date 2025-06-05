@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useDevStore } from '@/stores/dev.js'
+import {usePusherStore} from "@/stores/pusher.js";
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -11,10 +12,22 @@ export const useAuthStore = defineStore('auth', {
     isAdmin: false,
     isModerator: false,
 
+    userData: null,
+
     ask_verify: null,
   }),
 
   actions: {
+    async updateUserInfo() {
+      const response = await fetch(`${useDevStore().host}/users/${this.user_id}`, {
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+        },
+      })
+      const data = await response.json()
+      this.userData = data.data
+    },
+
     getTokenFromSession() {
       this.token = sessionStorage.getItem('token')
       this.user_id = sessionStorage.getItem('user_id')
@@ -25,6 +38,8 @@ export const useAuthStore = defineStore('auth', {
       this.user_id = userId // Add user_id to the state
       sessionStorage.setItem('token', token)
       sessionStorage.setItem('user_id', userId)
+      this.updateUserInfo()
+      usePusherStore().initNotifier()
     },
 
     setVerifyID(verifyID) {
@@ -34,13 +49,18 @@ export const useAuthStore = defineStore('auth', {
     clearToken() {
       const router = useRouter()
       this.token = null
-      this.user_id = null // Clear user_id from the state
-      sessionStorage.removeItem('user_id') // Remove user_id from localStorage
+      this.user_id = null
+      this.userData = null
+      sessionStorage.removeItem('user_id')
       sessionStorage.removeItem('token')
-      router.push('/login')
+      this.isAdmin = false
+      this.isModerator = false
+      usePusherStore().disconnect()
+      usePusherStore().initPusher()
+      router.push('/')
     },
 
-    // Helper method to check if user is authenticated
+    // ДА, ВЫГЛЯДИТ БЕСПОЛЕЗНЫМ НО НЕ ТРОЖЬ!!!!! useAuthStore().token не работает для boolean ответа
     isAuthenticated() {
       if (this.token == null) {
         return false
@@ -53,8 +73,8 @@ export const useAuthStore = defineStore('auth', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.token}`
-        }
+          Authorization: `Bearer ${this.token}`,
+        },
       })
       const data = await response.json()
       this.isAdmin = data.isAdmin
@@ -69,6 +89,7 @@ export const useAuthStore = defineStore('auth', {
 
   // Optionally initialize token from localStorage
   hydrate() {
+    this.updateUserInfo()
     this.token = localStorage.getItem('token')
   },
 })
